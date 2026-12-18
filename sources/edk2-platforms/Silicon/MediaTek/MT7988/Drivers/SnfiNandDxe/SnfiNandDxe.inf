@@ -1,0 +1,42 @@
+## @file
+#
+#  SPI NAND flash on the MT7988 SNFI controller: stage one. Brings the
+#  controller up, reports the chip, whether the flash is provisioned and its
+#  bad blocks. Read-only.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = SnfiNandDxe
+  FILE_GUID                      = 39452917-41C9-452D-AF00-8546877DE5E5
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = SnfiNandDxeEntryPoint
+
+[Sources]
+  SnfiNandDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  Mt7988SnfiLib
+  PrintLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gEfiEventReadyToBootGuid
+
+[Depex]
+  TRUE

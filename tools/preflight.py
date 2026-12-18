@@ -303,6 +303,9 @@ def main():
                 if not name.endswith(('.c', '.h')):
                     continue
                 path = os.path.join(dirpath, name)
+                if os.sep + 'Snfi' + os.sep in path:
+                    # vendored controller driver (TF-A), kept as is including its macro style
+                    continue
                 for no, line in enumerate(read(path).splitlines(), 1):
                     if line.lstrip().startswith('//') or line.lstrip().startswith('*'):
                         continue
@@ -412,6 +415,9 @@ def main():
         text = re.sub(r'"(?:\\.|[^"\\])*"', '""', text)
         return re.sub(r'//[^\n]*', '', text)
 
+    # a function definition: type words, name, argument list, then "{" on the
+    # same line or later (a prototype ends with ";")
+    FUNCDEF = re.compile(r'^\s*(?:[A-Za-z_]\w*[ \t\*]+)+\**([A-Za-z_]\w*)\s*\([^;{}]*?\)\s*\{', re.M)
     CALL_KNOWN_HEADERS = []
     for pkg in ('MdePkg', 'MdeModulePkg', 'ArmPkg', 'EmbeddedPkg', 'UefiCpuPkg', 'ShellPkg'):
         CALL_KNOWN_HEADERS += glob.glob(os.path.join(EDK2, pkg, 'Include', '**', '*.h'), recursive=True)
@@ -432,6 +438,9 @@ def main():
             # platform sources: function definitions only (EDK2 style: the
             # name alone on a line before the argument list), not call sites
             known |= set(re.findall(r'^\s*\*?\s*([A-Za-z_]\w*)\s*\(\s*$', text, re.M))
+            # and the classic style (return type and arguments on the line of
+            # the name), as in third-party sources
+            known |= set(FUNCDEF.findall(text))
             # names of function parameters ("IN FILTER_FUNCTION Filter OPTIONAL,"):
             # a parameter may be called as a function pointer
             known |= set(re.findall(r'^\s*(?:IN|OUT)\s+[\w\s\*]+?\b([A-Za-z_]\w*)\s*(?:OPTIONAL)?\s*,?\s*$', text, re.M))
@@ -448,6 +457,7 @@ def main():
                 text = strip_c(read(path))
                 # names defined in this file: function definitions and function-like macros
                 local = set(re.findall(r'^\s*([A-Za-z_]\w*)\s*\(\s*$', text, re.M))
+                local |= set(FUNCDEF.findall(text))
                 local |= set(re.findall(r'#define\s+([A-Za-z_]\w*)\s*\(', text, re.M))
                 # a function of this file must be declared or defined before
                 # its first call, otherwise the build reports an implicit declaration

@@ -192,6 +192,7 @@
   #
   Mt7988GpioLib|Silicon/MediaTek/MT7988/Library/Mt7988GpioLib/Mt7988GpioLib.inf
   Mt7988I2cLib|Silicon/MediaTek/MT7988/Library/Mt7988I2cLib/Mt7988I2cLib.inf
+  Mt7988SnfiLib|Silicon/MediaTek/MT7988/Library/Mt7988SnfiLib/Mt7988SnfiLib.inf
   TlvEepromLib|Silicon/MediaTek/MT7988/Library/TlvEepromLib/TlvEepromLib.inf
   # Front page banner layout of UiApp (class added to UiApp by patches/edk2/0001)
   FrontPageCustomizeLib|Platform/BananaPi/BPI-R4/Library/BpiR4FrontPageLib/BpiR4FrontPageLib.inf
@@ -511,6 +512,9 @@
   # and the generic drivers take it from there (the same chain Rockchip uses)
   #
   Silicon/MediaTek/MT7988/Drivers/Mt7988UsbDxe/Mt7988UsbDxe.inf
+
+  # SPI NAND behind the SNFI controller: chip report and bad block scan, read-only
+  Silicon/MediaTek/MT7988/Drivers/SnfiNandDxe/SnfiNandDxe.inf
   MdeModulePkg/Bus/Pci/NonDiscoverablePciDeviceDxe/NonDiscoverablePciDeviceDxe.inf
   MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
   MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf

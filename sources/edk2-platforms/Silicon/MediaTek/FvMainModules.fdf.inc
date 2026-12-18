@@ -71,6 +71,7 @@
   # USB: xHCI of ssusb1 as a non-discoverable device and the generic USB stack
   #
   INF Silicon/MediaTek/MT7988/Drivers/Mt7988UsbDxe/Mt7988UsbDxe.inf
+  INF Silicon/MediaTek/MT7988/Drivers/SnfiNandDxe/SnfiNandDxe.inf
   INF MdeModulePkg/Bus/Pci/NonDiscoverablePciDeviceDxe/NonDiscoverablePciDeviceDxe.inf
   INF MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
   INF MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf

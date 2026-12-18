@@ -1,0 +1,48 @@
+## @file
+#
+#  SPI NAND flash behind the MT7988 SNFI controller.
+#
+#  Snfi/ is the controller driver from TF-A (plat/mediatek/apsoc_common/
+#  drivers/snfi, "GPL-2.0 OR BSD-3-Clause"), used here under BSD-3-Clause and
+#  kept as is, with one difference: its three "%s" print specifiers are "%a"
+#  because EDK2 prints ASCII strings with "%a". The rest is the MT7988 glue.
+#
+#  Copyright (c) 2026, Netrix Team
+#  Copyright (C) 2020 MediaTek Inc.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = Mt7988SnfiLib
+  FILE_GUID                      = AA41127D-C5A4-41AF-B721-489C902BC4A9
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 0.1
+  LIBRARY_CLASS                  = Mt7988SnfiLib
+
+[Sources]
+  Mt7988SnfiLib.c
+  ../../Include/Library/Mt7988SnfiLib.h
+  Snfi/mtk-snand.c
+  Snfi/mtk-snand-ecc.c
+  Snfi/mtk-snand-ids.c
+  Snfi/mtk-snand.h
+  Snfi/mtk-snand-def.h
+  Snfi/mtk-snand-os.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  IoLib
+  MemoryAllocationLib
+  Mt7988GpioLib
+  PrintLib
+  UefiBootServicesTableLib

@@ -16,6 +16,8 @@
 
 [Includes]
   Include
+  # Public header of Mt7988SnfiLib includes <mtk-snand.h> from the controller driver
+  Library/Mt7988SnfiLib/Snfi
 
 [Guids]
   gMT7988TokenSpaceGuid = { 0x2f8c4e6a, 0x7b1d, 0x4c93, { 0xa5, 0xe2, 0x8d, 0x0b, 0x3f, 0x6c, 0x1a, 0x97 } }
