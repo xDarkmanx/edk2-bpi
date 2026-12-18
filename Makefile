@@ -195,14 +195,14 @@ docker-clean:
 
 # === TF-A: BL2 + BL31 + FIP ===
 
-atf-build: check-docker atf-patches-apply
+atf-build: check-docker atf-fetch atf-patches-apply
 	@printf '%b\n' "$(BLUE)Building TF-A: BOOT=$(BOOT) RAM=$(RAM) COMPRESS=$(COMPRESS)$(NC)"
 	@$(DOCKER_RUN) -e BOOT=$(BOOT) -e RAM=$(RAM) -e COMPRESS=$(COMPRESS) \
 		$(IMAGE) bash /workspace/scripts/build-atf.sh
 
 # === EDK2: BL33 ===
 
-edk2-build: check-docker edk2-patches-apply
+edk2-build: check-docker edk2-fetch edk2-patches-apply
 	@printf '%b\n' "$(BLUE)Building EDK2: EDK2_BUILD=$(EDK2_BUILD)$(NC)"
 	@$(DOCKER_RUN) -e EDK2_BUILD=$(EDK2_BUILD) \
 		$(IMAGE) bash /workspace/scripts/build-edk2.sh
