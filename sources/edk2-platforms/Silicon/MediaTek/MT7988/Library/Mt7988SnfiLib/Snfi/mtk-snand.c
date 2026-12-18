@@ -767,6 +767,7 @@ static int mtk_snand_read_cache(struct mtk_snand *snf, uint32_t page, bool raw)
 {
 	uint32_t coladdr, rwbytes, mode, len, val;
 	uintptr_t dma_addr;
+	bool dma_unmapped = false;
 	int ret;
 
 	/* Column address with plane bit */
@@ -854,6 +855,18 @@ static int mtk_snand_read_cache(struct mtk_snand *snf, uint32_t page, bool raw)
 		goto cleanup;
 	}
 
+	/*
+	 * Hand the page over to the CPU before anything is written into the
+	 * buffer: the unmap drops dirty cache lines, and mtk_snand_read_fdm()
+	 * below makes the line holding the FDM dirty. Unmapping after it (the
+	 * cleanup did) silently discards the FDM, and with it the two data
+	 * bytes that the bit margin swap keeps in the FDM of the last sector:
+	 * every page read came back with two corrupted bytes. With the caches
+	 * off (BL2) the order does not matter.
+	 */
+	dma_mem_unmap(snf->pdev, dma_addr, len, false);
+	dma_unmapped = true;
+
 	if (!raw) {
 		ret = mtk_ecc_wait_decoder_done(snf);
 		if (ret)
@@ -869,7 +882,8 @@ static int mtk_snand_read_cache(struct mtk_snand *snf, uint32_t page, bool raw)
 
 cleanup:
 	/* DMA cleanup */
-	dma_mem_unmap(snf->pdev, dma_addr, len, false);
+	if (!dma_unmapped)
+		dma_mem_unmap(snf->pdev, dma_addr, len, false);
 
 	/* Stop read */
 	nfi_write32(snf, NFI_CON, 0);

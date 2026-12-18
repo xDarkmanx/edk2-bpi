@@ -8,8 +8,8 @@
  * area laid out as one firmware volume). NAND cannot be written in place and
  * FTW issues small writes at arbitrary offsets, so the image is only mirrored
  * into the flash as a whole: each flush erases the inactive copy of the
- * region, writes the image and then the header page with a sequence number
- * and a CRC. The newest copy with a valid header and CRC is loaded at start.
+ * region, writes the image, reads it back and then writes the header page
+ * with a sequence number and a CRC. The newest copy with a valid header and CRC is loaded at start.
  * A power loss during a flush leaves the previous copy intact.
  *
  * Flushes happen when the OS resets the platform (ResetSystem is hooked),
@@ -107,6 +107,7 @@ STATIC UINTN                       mRamSize;
 STATIC UINT8                       *mScratchPage;
 STATIC BOOLEAN                     mDirty;
 STATIC BOOLEAN                     mFlushing;
+STATIC BOOLEAN                     mCopyBroken[2];
 STATIC UINT64                      mCopyBlocks[2 * SNFI_NAND_NVRAM_SPAN];
 STATIC UINTN                       mBlocksPerCopy;
 STATIC UINTN                       mCopies;
@@ -590,35 +591,21 @@ NewImage:
 }
 
 /**
- * Write the RAM image into the inactive copy of the region. The header page,
- * which makes the copy valid, is written last.
+ * Write the RAM image into a copy: erase its blocks, write the pages, read
+ * them back, and only then the header page, which makes the copy valid.
 **/
+STATIC
 EFI_STATUS
-SnfiNandFlush (
-  VOID
+NvramWriteCopy (
+  IN UINTN  Target
   )
 {
   SNFI_NAND_HEADER  *Header;
-  UINTN             Target;
   UINTN             Page;
   UINTN             Index;
   UINTN             Offset;
   UINTN             Length;
-  EFI_STATUS        Status;
   INTN              Ret;
-
-  if (!mNandUsable || !mDirty || mFlushing) {
-    return EFI_SUCCESS;
-  }
-
-  mFlushing = TRUE;
-  Status    = EFI_DEVICE_ERROR;
-
-  // With a single copy the image is rewritten in place
-  Target = (mActiveCopy < 0) ? 0 : (UINTN)(mActiveCopy ^ 1);
-  if (Target >= mCopies) {
-    Target = (UINTN)mActiveCopy;
-  }
 
   for (Index = 0; Index < mBlocksPerCopy; Index++) {
     Ret = mtk_snand_erase_block (mSnf, mCopyBlocks[Target * mBlocksPerCopy + Index]);
@@ -631,7 +618,7 @@ SnfiNandFlush (
         mCopyBlocks[Target * mBlocksPerCopy + Index],
         (INT32)Ret
         ));
-      goto Done;
+      return EFI_DEVICE_ERROR;
     }
   }
 
@@ -655,8 +642,34 @@ SnfiNandFlush (
         NvramPageAddress (Target, Page),
         (INT32)Ret
         ));
-      goto Done;
+      return EFI_DEVICE_ERROR;
     }
+  }
+
+  //
+  // Read the pages back. The program command only tells that the flash
+  // accepted the page; the read proves that the pages decode and carry
+  // the image. A copy that fails here never gets its header.
+  //
+  for (Page = 1; Page <= mPayloadPages; Page++) {
+    Ret = mtk_snand_read_page (mSnf, NvramPageAddress (Target, Page), mScratchPage, NULL, false);
+    if (Ret == 0) {
+      Offset = (Page - 1) * mInfo.pagesize;
+      Length = MIN ((UINTN)mInfo.pagesize, mRamSize - Offset);
+      if (CompareMem (mScratchPage, (UINT8 *)mRamBuffer + Offset, Length) == 0) {
+        continue;
+      }
+    }
+
+    DEBUG ((
+      DEBUG_ERROR,
+      "SnfiNand: verify failed, copy %u page %u (0x%lx): %d\n",
+      (UINT32)Target,
+      (UINT32)Page,
+      NvramPageAddress (Target, Page),
+      (INT32)Ret
+      ));
+    return EFI_DEVICE_ERROR;
   }
 
   SetMem (mScratchPage, mInfo.pagesize, ERASED_UINT8);
@@ -670,16 +683,56 @@ SnfiNandFlush (
   Ret = mtk_snand_write_page (mSnf, NvramPageAddress (Target, 0), mScratchPage, NULL, false);
   if (Ret != 0) {
     DEBUG ((DEBUG_ERROR, "SnfiNand: write failed, copy %u header (0x%lx): %d\n", (UINT32)Target, NvramPageAddress (Target, 0), (INT32)Ret));
-    goto Done;
+    return EFI_DEVICE_ERROR;
   }
 
-  mActiveCopy = (INTN)Target;
-  mSequence++;
-  mDirty   = FALSE;
-  Status   = EFI_SUCCESS;
-  DEBUG ((DEBUG_INFO, "SnfiNand: image written to copy %u, sequence %u\n", (UINT32)Target, mSequence));
+  return EFI_SUCCESS;
+}
 
-Done:
+/**
+ * Mirror the RAM image into the flash. The inactive copy goes first, so
+ * the active one stays complete while the image is being written. A copy
+ * that does not take the image (erase, program or read back failed) is
+ * left alone until the next boot and the other one is used.
+**/
+EFI_STATUS
+SnfiNandFlush (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  INTN        First;
+  INTN        Target;
+  UINTN       Index;
+
+  if (!mNandUsable || !mDirty || mFlushing) {
+    return EFI_SUCCESS;
+  }
+
+  mFlushing = TRUE;
+  Status    = EFI_DEVICE_ERROR;
+
+  First = (mActiveCopy < 0) ? 0 : (mActiveCopy ^ 1);
+  for (Index = 0; Index < 2; Index++) {
+    Target = (Index == 0) ? First : (First ^ 1);
+    if ((Target >= (INTN)mCopies) || mCopyBroken[Target]) {
+      continue;
+    }
+
+    if (EFI_ERROR (NvramWriteCopy ((UINTN)Target))) {
+      DEBUG ((DEBUG_ERROR, "SnfiNand: copy %u does not take the image, it is not used until reboot\n", (UINT32)Target));
+      mCopyBroken[Target] = TRUE;
+      continue;
+    }
+
+    mActiveCopy = Target;
+    mSequence++;
+    mDirty   = FALSE;
+    Status   = EFI_SUCCESS;
+    DEBUG ((DEBUG_INFO, "SnfiNand: image written to copy %u, sequence %u\n", (UINT32)Target, mSequence));
+    break;
+  }
+
   mFlushing = FALSE;
   return Status;
 }
@@ -945,7 +998,20 @@ SnfiNandResetSystem (
   IN VOID            *ResetData OPTIONAL
   )
 {
+  EFI_TPL  Tpl = TPL_APPLICATION;
+
+  // The caller may run at TPL_APPLICATION: while the image is being
+  // written, nothing may change it
+  if (!EfiAtRuntime ()) {
+    Tpl = gBS->RaiseTPL (TPL_CALLBACK);
+  }
+
   SnfiNandFlush ();
+
+  if (!EfiAtRuntime ()) {
+    gBS->RestoreTPL (Tpl);
+  }
+
   mSavedResetSystem (ResetType, ResetStatus, DataSize, ResetData);
 }
 
