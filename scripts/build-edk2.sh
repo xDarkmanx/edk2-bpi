@@ -67,6 +67,11 @@ fi
 log_success "BaseTools built"
 
 # === 2. Configuration ===
+# Conf/BuildEnv.sh caches EDK_TOOLS_PATH from the previous run; after the tree
+# moved (edk2 -> edk2-core) it pointed into the old directory and edksetup.sh
+# failed on "cannot stat .../BaseTools/Conf/build_rule.template". Start clean.
+rm -f Conf/BuildEnv.sh
+unset EDK_TOOLS_PATH
 source edksetup.sh --reconfig >/dev/null
 [ -n "${EDK_TOOLS_PATH}" ] || log_error "edksetup.sh did not find BaseTools (EDK_TOOLS_PATH is empty)"
 
