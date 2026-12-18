@@ -104,8 +104,9 @@ fi
 git checkout --quiet --detach "${COMMIT}"
 if [ "${ALL_SUBMODULES}" -eq 1 ] || [ -n "${SUBMODULES}" ]; then
     # Brings the submodules to the commits recorded in the checked-out tree
-    # (no-op when they are already there).
-    git submodule update --quiet --jobs 4 ${SUBMODULES}
+    # (no-op when they are already there). --init also covers a submodule that
+    # was added to the list after the tree had been cloned.
+    git submodule update --init --quiet --jobs 4 ${SUBMODULES}
 fi
 
 log_info "Done: ${COMP} @ $(git rev-parse --short HEAD) ($(git log -1 --format=%cd --date=short))"

@@ -72,8 +72,36 @@ def expand(s):
     return s.replace('$(PLATFORM_DIRECTORY)', PLATFORM_DIR)
 
 
+def check_dec_includes(problems):
+    """Every directory a DEC lists in [Includes] must exist and be non-empty.
+
+    The EDK2 DEC parser refuses to load a package whose include directory is
+    missing; the usual cause is an uninitialised submodule (mipisyst, brotli,
+    libspdm, ...). An uninitialized submodule exists as an empty directory,
+    so the check looks for content, not just for the directory.
+    """
+    packages = [EDK2, PLATFORM] + glob.glob(EDK2 + '/*') + glob.glob(PLATFORM + '/*/*')
+    for pkg in packages:
+        dec = os.path.join(pkg, os.path.basename(pkg) + '.dec')
+        if not os.path.isfile(dec):
+            continue
+        in_includes = False
+        for raw in read(dec).splitlines():
+            line = raw.split('#')[0].strip()
+            if line.startswith('['):
+                in_includes = line.strip('[]').split('.')[0].strip() == 'Includes'
+                continue
+            if not in_includes or not line:
+                continue
+            d = os.path.join(pkg, line.replace('\\', '/'))
+            if not os.path.isdir(d) or not os.listdir(d):
+                problems.append('%s: [Includes] directory missing or empty: %s (uninitialized submodule?)' % (
+                    os.path.relpath(dec, PROJ), line))
+
+
 def main():
     problems = []
+    check_dec_includes(problems)
     dsc = ''.join(read(f) for f in DSC_FILES)
 
     # Defaults coming from MdeLibs.dsc.inc
