@@ -127,8 +127,13 @@ STATIC inline bool timer_is_timeout (mtk_snand_time_t start_tick, mtk_snand_time
   readx_poll_timeout (readl, (addr), (val), (cond), (timeout_us))
 
 /* Implemented in Mt7988SnfiLib.c; mtk_snand_log is declared in
-   mtk-snand-def.h, after its enum mtk_snand_log_category */
-void  *mtk_snand_mem_alloc (size_t size);
+   mtk-snand-def.h, after its enum mtk_snand_log_category. All memory is
+   runtime memory: the driver keeps working after ExitBootServices. */
+void      *mtk_snand_mem_alloc (size_t size);
+void       mtk_snand_mem_free (void *ptr);
+void      *mtk_snand_dma_alloc (size_t size);
+void       mtk_snand_dma_free (void *ptr);
+uintptr_t  mtk_snand_dma_phys (void *vaddr);
 
 STATIC inline VOID *generic_mem_alloc (struct mtk_snand_plat_dev *pdev, size_t size)
 {
@@ -137,35 +142,29 @@ STATIC inline VOID *generic_mem_alloc (struct mtk_snand_plat_dev *pdev, size_t s
 
 STATIC inline VOID generic_mem_free (struct mtk_snand_plat_dev *pdev, VOID *ptr)
 {
-  if (ptr != NULL) {
-    FreePool (ptr);
-  }
+  mtk_snand_mem_free (ptr);
 }
 
 /*
- * The page cache is the DMA target of the SNFI/NFI engines. Pages are
- * cache-line aligned and the allocation covers whole cache lines, so the
- * invalidation after a transfer never touches unrelated data.
+ * The page cache is the DMA target of the SNFI/NFI engines: whole pages, so
+ * the invalidation after a transfer never touches unrelated data, and the
+ * physical address of the buffer is remembered for the DMA address, which
+ * stops being the virtual one once the OS sets its virtual memory map.
  */
-// One fixed-size allocation for any page geometry up to 16 KiB + spare
-#define DMA_POOL_PAGES                 8
-
 STATIC inline VOID *dma_mem_alloc (struct mtk_snand_plat_dev *pdev, size_t size)
 {
-  return AllocatePages (DMA_POOL_PAGES);
+  return mtk_snand_dma_alloc (size);
 }
 
 STATIC inline VOID dma_mem_free (struct mtk_snand_plat_dev *pdev, VOID *ptr)
 {
-  if (ptr != NULL) {
-    FreePages (ptr, DMA_POOL_PAGES);
-  }
+  mtk_snand_dma_free (ptr);
 }
 
 STATIC inline int dma_mem_map (struct mtk_snand_plat_dev *pdev, VOID *vaddr,
                                uintptr_t *dma_addr, size_t size, bool to_device)
 {
-  *dma_addr = (uintptr_t)vaddr;
+  *dma_addr = mtk_snand_dma_phys (vaddr);
   if (to_device) {
     WriteBackInvalidateDataCacheRange (vaddr, size);
   }

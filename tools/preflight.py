@@ -458,6 +458,8 @@ def main():
                 # names defined in this file: function definitions and function-like macros
                 local = set(re.findall(r'^\s*([A-Za-z_]\w*)\s*\(\s*$', text, re.M))
                 local |= set(FUNCDEF.findall(text))
+                # function pointer variables (a typedef in capitals names the type)
+                local |= set(re.findall(r'^\s*(?:STATIC\s+)?[A-Z][A-Z0-9_]+\s+\**(m\w+)\s*;', text, re.M))
                 local |= set(re.findall(r'#define\s+([A-Za-z_]\w*)\s*\(', text, re.M))
                 # a function of this file must be declared or defined before
                 # its first call, otherwise the build reports an implicit declaration

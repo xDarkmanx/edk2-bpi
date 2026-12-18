@@ -40,6 +40,12 @@
   #
   # Variable services (RAM-backed)
   #
+  # Non-volatile variables in the SPI NAND: SnfiNandDxe brings the controller
+  # up and installs the firmware volume block protocol over the RAM image;
+  # FTW and the variable driver wait for that protocol. The order here is the
+  # order in which the dispatcher reaches them.
+  INF Silicon/MediaTek/MT7988/Drivers/SnfiNandDxe/SnfiNandDxe.inf
+  INF MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteDxe.inf
   INF MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf
 
   #
@@ -71,7 +77,6 @@
   # USB: xHCI of ssusb1 as a non-discoverable device and the generic USB stack
   #
   INF Silicon/MediaTek/MT7988/Drivers/Mt7988UsbDxe/Mt7988UsbDxe.inf
-  INF Silicon/MediaTek/MT7988/Drivers/SnfiNandDxe/SnfiNandDxe.inf
   INF MdeModulePkg/Bus/Pci/NonDiscoverablePciDeviceDxe/NonDiscoverablePciDeviceDxe.inf
   INF MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
   INF MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf

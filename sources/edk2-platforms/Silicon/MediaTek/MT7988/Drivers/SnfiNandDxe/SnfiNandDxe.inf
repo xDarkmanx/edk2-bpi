@@ -1,8 +1,8 @@
 ## @file
 #
-#  SPI NAND flash on the MT7988 SNFI controller: stage one. Brings the
-#  controller up, reports the chip, whether the flash is provisioned and its
-#  bad blocks. Read-only.
+#  Non-volatile UEFI variables in the SPI NAND behind the MT7988 SNFI
+#  controller: a firmware volume block protocol over a RAM image, mirrored
+#  into the flash as whole copies with a header, sequence number and CRC.
 #
 #  Copyright (c) 2026, Netrix Team
 #
@@ -14,8 +14,8 @@
   INF_VERSION                    = 0x00010005
   BASE_NAME                      = SnfiNandDxe
   FILE_GUID                      = 39452917-41C9-452D-AF00-8546877DE5E5
-  MODULE_TYPE                    = DXE_DRIVER
-  VERSION_STRING                 = 0.1
+  MODULE_TYPE                    = DXE_RUNTIME_DRIVER
+  VERSION_STRING                 = 0.2
   ENTRY_POINT                    = SnfiNandDxeEntryPoint
 
 [Sources]
@@ -23,6 +23,7 @@
 
 [Packages]
   MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
   Silicon/MediaTek/MT7988/MT7988.dec
 
 [LibraryClasses]
@@ -31,12 +32,32 @@
   DebugLib
   MemoryAllocationLib
   Mt7988SnfiLib
+  PcdLib
   PrintLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
+  UefiRuntimeLib
+  UefiRuntimeServicesTableLib
 
 [Guids]
+  gEfiEventExitBootServicesGuid
   gEfiEventReadyToBootGuid
+  gEfiEventVirtualAddressChangeGuid
+  gEfiSystemNvDataFvGuid
+
+[Protocols]
+  gEfiDevicePathProtocolGuid
+  gEfiFirmwareVolumeBlock2ProtocolGuid
+
+[FixedPcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableSize
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwWorkingSize
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwSpareSize
+
+[Pcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableBase64
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwWorkingBase64
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwSpareBase64
 
 [Depex]
   TRUE

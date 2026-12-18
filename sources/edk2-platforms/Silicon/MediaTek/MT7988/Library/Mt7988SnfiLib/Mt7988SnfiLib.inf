@@ -46,3 +46,4 @@
   Mt7988GpioLib
   PrintLib
   UefiBootServicesTableLib
+  UefiRuntimeLib

@@ -21,7 +21,9 @@
   then the controller and ECC engine are set up for the detected flash.
 
   Read-only with respect to the flash contents: the driver only issues reset,
-  read-ID and read-status commands during initialisation.
+  read-ID and read-status commands during initialisation. The handle and its
+  buffers live in runtime memory, so the flash stays accessible after
+  ExitBootServices once Mt7988SnfiConvertPointers has run.
 
   @param[out] Snf  Handle for the mtk_snand_* functions of Snfi/mtk-snand.h.
 
@@ -43,6 +45,18 @@ EFIAPI
 Mt7988SnfiGetChipInfo (
   IN  struct mtk_snand            *Snf,
   OUT struct mtk_snand_chip_info  *Info
+  );
+
+/**
+  Convert the pointers of the handle after the OS set its virtual memory
+  map. Call it from the driver's EVT_SIGNAL_VIRTUAL_ADDRESS_CHANGE handler.
+
+  @param[in, out] Snf  The handle, converted in place.
+**/
+VOID
+EFIAPI
+Mt7988SnfiConvertPointers (
+  IN OUT struct mtk_snand  **Snf
   );
 
 /**

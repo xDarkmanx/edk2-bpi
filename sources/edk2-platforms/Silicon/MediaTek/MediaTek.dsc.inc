@@ -332,14 +332,18 @@
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultReceiveFifoDepth|32
 
   #
-  # Variable store: there is no flash for it on the boot path from SD, so the
-  # variables live in RAM for the duration of a boot (recipe of
-  # ArmVirtPkg/ArmVirtCloudHv.dsc). Settings do not survive a reboot yet.
+  # Non-volatile variables: the variable store, the FTW working space and the
+  # FTW spare area are one image in runtime RAM, served to the variable and
+  # FTW drivers through a firmware volume block protocol and mirrored into
+  # the SPI NAND by SnfiNandDxe (the recipe of OvmfPkg EmuVariableFvbRuntimeDxe).
+  # The FVB block size is EFI_PAGE_SIZE: the FTW working space is one block,
+  # the spare area must hold the largest single write, which is the reclaim
+  # of the whole variable store.
   #
-  gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|TRUE
-  gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvStoreReserved|0
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableBase|0x4000000
+  gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|FALSE
   gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableSize|0x40000
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwWorkingSize|0x1000
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwSpareSize|0x41000
 
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxVariableSize|0x2000
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxAuthVariableSize|0x2800
@@ -414,6 +418,12 @@
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultParity|1
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultStopBits|1
 
+[PcdsDynamicDefault.common.DEFAULT]
+  # Set at run time by SnfiNandDxe: the addresses of the image in RAM
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableBase64|0
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwWorkingBase64|0
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwSpareBase64|0
+
 [PcdsDynamicHii.common.DEFAULT]
   gEfiMdePkgTokenSpaceGuid.PcdPlatformBootTimeOut|L"Timeout"|gEfiGlobalVariableGuid|0x0|5 # Variable: L"Timeout"
   gEfiMdeModulePkgTokenSpaceGuid.PcdBootDiscoveryPolicy|L"BootDiscoveryPolicy"|gBootDiscoveryPolicyMgrFormsetGuid|0x0|2 # Connect All
@@ -464,12 +474,14 @@
   }
 
   #
-  # Variable services (RAM-backed, see PcdEmuVariableNvModeEnable).
+  # Variable services, stored by SnfiNandDxe in the SPI NAND: the fault
+  # tolerant write driver over the firmware volume block protocol of that
+  # driver, the variable driver over FTW. Both wait for the FVB protocol, so
+  # the order of the three in the firmware volume (FvMainModules.fdf.inc) is
+  # what makes them start in the right sequence.
   #
-  # FaultTolerantWriteDxe is deliberately absent: it is not used in RAM-backed
-  # mode (VariableDxe.c consults it only when PcdEmuVariableNvModeEnable is
-  # FALSE), while its init would look for a work space in the first firmware
-  # volume and "initialize" it through the firmware volume block protocol.
+  Silicon/MediaTek/MT7988/Drivers/SnfiNandDxe/SnfiNandDxe.inf
+  MdeModulePkg/Universal/FaultTolerantWriteDxe/FaultTolerantWriteDxe.inf
   MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf {
     <LibraryClasses>
       NULL|MdeModulePkg/Library/VarCheckUefiLib/VarCheckUefiLib.inf
@@ -513,8 +525,6 @@
   #
   Silicon/MediaTek/MT7988/Drivers/Mt7988UsbDxe/Mt7988UsbDxe.inf
 
-  # SPI NAND behind the SNFI controller: chip report and bad block scan, read-only
-  Silicon/MediaTek/MT7988/Drivers/SnfiNandDxe/SnfiNandDxe.inf
   MdeModulePkg/Bus/Pci/NonDiscoverablePciDeviceDxe/NonDiscoverablePciDeviceDxe.inf
   MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
   MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf

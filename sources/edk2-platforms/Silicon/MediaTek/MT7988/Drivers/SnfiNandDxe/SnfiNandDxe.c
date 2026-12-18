@@ -1,109 +1,721 @@
 /** @file
-  SnfiNandDxe - SPI NAND flash on the MT7988 SNFI controller.
-
-  Stage one: bring the controller up, report the chip, and tell whether the
-  flash is provisioned and how many bad blocks it has. Nothing is written:
-  the driver only proves the controller driver on the board before the
-  non-volatile UEFI variables move into the flash.
-
-  Copyright (c) 2026, Netrix Team
-
-  SPDX-License-Identifier: BSD-2-Clause-Patent
+ * SnfiNandDxe - non-volatile UEFI variables in the SPI NAND behind the MT7988
+ * SNFI controller.
+ *
+ * The firmware volume block protocol that the variable and fault tolerant
+ * write drivers use is served from a RAM image (the recipe of OvmfPkg
+ * EmuVariableFvbRuntimeDxe: variable store, FTW working space and FTW spare
+ * area laid out as one firmware volume). NAND cannot be written in place and
+ * FTW issues small writes at arbitrary offsets, so the image is only mirrored
+ * into the flash as a whole: each flush erases the inactive copy of the
+ * region, writes the image and then the header page with a sequence number
+ * and a CRC. The newest copy with a valid header and CRC is loaded at start.
+ * A power loss during a flush leaves the previous copy intact.
+ *
+ * Flushes happen when the OS resets the platform (ResetSystem is hooked),
+ * at ReadyToBoot and ExitBootServices, once a second while boot services
+ * run, and right after every write at runtime.
+ *
+ * Copyright (c) 2026, Netrix Team
+ * Copyright (c) 2006 - 2013, Intel Corporation. All rights reserved.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Uefi.h>
+#include <Pi/PiFirmwareVolume.h>
 #include <Guid/EventGroup.h>
+#include <Guid/SystemNvDataGuid.h>
+#include <Guid/VariableFormat.h>
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/Mt7988SnfiLib.h>
+#include <Library/PcdLib.h>
 #include <Library/PrintLib.h>
 #include <Library/UefiBootServicesTableLib.h>
+#include <Library/UefiDriverEntryPoint.h>
+#include <Library/UefiRuntimeLib.h>
+#include <Library/UefiRuntimeServicesTableLib.h>
+#include <Protocol/DevicePath.h>
+#include <Protocol/FirmwareVolumeBlock.h>
 
 //
-// At most this many bad block offsets are listed; the total is always given.
+// Not in MdePkg/Include/Guid/VariableFormat.h, which is the one picked up
+// for the VARIABLE_STORE_HEADER; same definition as in MdeModulePkg.dec.
 //
-#define SNFI_NAND_MAX_REPORTED_BAD    8
+#define EFI_AUTHENTICATED_VARIABLE_GUID \
+  { 0xaaf32c78, 0x947b, 0x439a, { 0xa1, 0x80, 0x2e, 0x14, 0x4e, 0xc3, 0x77, 0x92 } }
+
+#define SNFI_NAND_SIGNATURE         SIGNATURE_32 ('S', 'N', 'F', 'B')
+#define SNFI_NAND_FVB_BLOCK_SIZE    EFI_PAGE_SIZE
+#define ERASED_UINT8                0xff
+
+//
+// NVRAM region of the NAND: the first good blocks of the span form copy A,
+// the next ones copy B. Each copy takes as many blocks as the image needs.
+//
+#define SNFI_NAND_NVRAM_BASE        0x980000
+#define SNFI_NAND_NVRAM_SPAN        12
+#define SNFI_NAND_HDR_MAGIC         SIGNATURE_32 ('S', 'N', 'V', 'R')
+#define SNFI_NAND_HDR_VERSION       1
+#define SNFI_NAND_FLUSH_PERIOD      10000000    // 1 s, in 100 ns units
+#define SNFI_NAND_MAX_REPORTED_BAD  8
+
+typedef struct {
+  UINT32  Magic;
+  UINT32  Version;
+  UINT32  Sequence;
+  UINT32  PayloadSize;
+  UINT32  PayloadCrc;
+  UINT32  HeaderCrc;
+  UINT8   Reserved[40];
+} SNFI_NAND_HEADER;
+
+#pragma pack (1)
+typedef struct {
+  EFI_FIRMWARE_VOLUME_HEADER    FvHdr;
+  EFI_FV_BLOCK_MAP_ENTRY        EndBlockMap;
+  VARIABLE_STORE_HEADER         VarHdr;
+} SNFI_NAND_FV_TEMPLATE;
+
+typedef struct {
+  MEMMAP_DEVICE_PATH          MemMapDevPath;
+  EFI_DEVICE_PATH_PROTOCOL    EndDevPath;
+} SNFI_NAND_DEVICE_PATH;
+#pragma pack ()
+
+typedef struct {
+  UINTN                               Signature;
+  SNFI_NAND_DEVICE_PATH               DevicePath;
+  VOID                                *BufferPtr;
+  UINTN                               BlockSize;
+  UINTN                               Size;
+  EFI_FIRMWARE_VOLUME_BLOCK_PROTOCOL  FwVolBlockInstance;
+} SNFI_NAND_FVB_DEVICE;
+
+#define SNFI_NAND_FVB_FROM_THIS(a) \
+  CR (a, SNFI_NAND_FVB_DEVICE, FwVolBlockInstance, SNFI_NAND_SIGNATURE)
 
 STATIC struct mtk_snand            *mSnf;
 STATIC struct mtk_snand_chip_info  mInfo;
+STATIC BOOLEAN                     mNandUsable;
+STATIC SNFI_NAND_FVB_DEVICE        mFvb;
+STATIC VOID                        *mRamBuffer;
+STATIC UINTN                       mRamSize;
+STATIC UINT8                       *mScratchPage;
+STATIC BOOLEAN                     mDirty;
+STATIC BOOLEAN                     mFlushing;
+STATIC UINT64                      mCopyBlocks[2 * SNFI_NAND_NVRAM_SPAN];
+STATIC UINTN                       mBlocksPerCopy;
+STATIC UINTN                       mCopies;
+STATIC INTN                        mActiveCopy;
+STATIC UINT32                      mSequence;
+STATIC UINT32                      mPayloadPages;
+STATIC EFI_RESET_SYSTEM            mSavedResetSystem;
+STATIC EFI_EVENT                   mTimerEvent;
 STATIC EFI_EVENT                   mReadyToBootEvent;
+STATIC EFI_EVENT                   mExitBootServicesEvent;
+STATIC EFI_EVENT                   mVirtualAddressEvent;
+
+//
+// Firmware volume block protocol over the RAM image
+//
+
+EFI_STATUS
+SnfiNandFlush (
+  VOID
+  );
+
 
 /**
-  Count the bad blocks of the chip and list the first ones.
+ * Attributes of the image: readable and writable.
+**/
+STATIC
+EFI_STATUS
+EFIAPI
+FvbGetAttributes (
+  IN CONST EFI_FIRMWARE_VOLUME_BLOCK2_PROTOCOL  *This,
+  OUT EFI_FVB_ATTRIBUTES_2                      *Attributes
+  )
+{
+  *Attributes = EFI_FVB2_READ_ENABLED_CAP | EFI_FVB2_READ_STATUS |
+                EFI_FVB2_WRITE_ENABLED_CAP | EFI_FVB2_WRITE_STATUS |
+                EFI_FVB2_MEMORY_MAPPED;
+  return EFI_SUCCESS;
+}
 
-  The marker is read from the first page of every block, so the scan costs
-  one page read per block (about half a second for a 128 MiB chip).
+STATIC
+EFI_STATUS
+EFIAPI
+FvbSetAttributes (
+  IN CONST EFI_FIRMWARE_VOLUME_BLOCK2_PROTOCOL  *This,
+  IN OUT EFI_FVB_ATTRIBUTES_2                   *Attributes
+  )
+{
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+FvbGetPhysicalAddress (
+  IN CONST EFI_FIRMWARE_VOLUME_BLOCK2_PROTOCOL  *This,
+  OUT EFI_PHYSICAL_ADDRESS                      *Address
+  )
+{
+  *Address = (EFI_PHYSICAL_ADDRESS)(UINTN)mRamBuffer;
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+FvbGetBlockSize (
+  IN CONST EFI_FIRMWARE_VOLUME_BLOCK2_PROTOCOL  *This,
+  IN EFI_LBA                                   Lba,
+  OUT UINTN                                    *BlockSize,
+  OUT UINTN                                    *NumberOfBlocks
+  )
+{
+  if (Lba >= mRamSize / SNFI_NAND_FVB_BLOCK_SIZE) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  *BlockSize     = SNFI_NAND_FVB_BLOCK_SIZE;
+  *NumberOfBlocks = mRamSize / SNFI_NAND_FVB_BLOCK_SIZE;
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+FvbRead (
+  IN CONST EFI_FIRMWARE_VOLUME_BLOCK2_PROTOCOL  *This,
+  IN EFI_LBA                                   Lba,
+  IN UINTN                                     Offset,
+  IN OUT UINTN                                 *NumBytes,
+  OUT UINT8                                    *Buffer
+  )
+{
+  UINT8  *Data;
+
+  if ((Lba >= mRamSize / SNFI_NAND_FVB_BLOCK_SIZE) ||
+      (Offset > SNFI_NAND_FVB_BLOCK_SIZE))
+  {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  if (*NumBytes > SNFI_NAND_FVB_BLOCK_SIZE - Offset) {
+    *NumBytes = SNFI_NAND_FVB_BLOCK_SIZE - Offset;
+  }
+
+  Data = (UINT8 *)mRamBuffer + (UINTN)Lba * SNFI_NAND_FVB_BLOCK_SIZE + Offset;
+  CopyMem (Buffer, Data, *NumBytes);
+  return EFI_SUCCESS;
+}
+
+/**
+ * A write, an erase or a flush is pending: the image in RAM is newer than
+ * the one in the flash.
 **/
 STATIC
 VOID
-EFIAPI
-SnfiNandBadBlockScan (
+FvbChanged (
   VOID
   )
 {
-  UINT64   Offset;
-  UINT64   BadCount   = 0;
-  UINT64   BadOffsets[SNFI_NAND_MAX_REPORTED_BAD];
-  INTN     Ret;
-  UINTN    Index;
-  CHAR8    Line[SNFI_NAND_MAX_REPORTED_BAD * 12 + 1];
-  UINTN    Len;
+  EFI_STATUS  Status;
 
-  SetMem (BadOffsets, sizeof (BadOffsets), 0xFF);
+  mDirty = TRUE;
 
-  for (Offset = 0; Offset < mInfo.chipsize; Offset += mInfo.blocksize) {
-    Ret = mtk_snand_block_isbad (mSnf, Offset);
-    if (Ret > 0) {
-      if (BadCount < SNFI_NAND_MAX_REPORTED_BAD) {
-        BadOffsets[BadCount] = Offset;
-      }
-
-      BadCount++;
-    } else if (Ret < 0) {
-      DEBUG ((DEBUG_WARN, "SnfiNand: bad block check failed at 0x%lx: %d\n", Offset, (INT32)Ret));
+  // At runtime no event will come to flush, and the OS may power off: write
+  // at once. While boot services run the events below do it.
+  if (EfiAtRuntime ()) {
+    Status = SnfiNandFlush ();
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "SnfiNand: flush at runtime failed: %r\n", Status));
     }
   }
-
-  Len = 0;
-  Line[0] = '\0';
-  for (Index = 0; Index < BadCount && Index < SNFI_NAND_MAX_REPORTED_BAD; Index++) {
-    Len += (UINTN)AsciiSPrint (
-             Line + Len,
-             sizeof (Line) - Len,
-             "%a0x%lx",
-             (Index == 0) ? "" : " ",
-             BadOffsets[Index]
-             );
-  }
-
-  DEBUG ((
-    DEBUG_INFO,
-    "SnfiNand: bad blocks: %u of %u%s%a%a\n",
-    (UINT32)BadCount,
-    (UINT32)(mInfo.chipsize / mInfo.blocksize),
-    (BadCount == 0) ? "" : ": ",
-    Line,
-    (BadCount > SNFI_NAND_MAX_REPORTED_BAD) ? " ..." : ""
-    ));
 }
 
 STATIC
-VOID
+EFI_STATUS
 EFIAPI
-SnfiNandReadyToBoot (
-  IN EFI_EVENT  Event,
-  IN VOID       *Context
+FvbWrite (
+  IN CONST EFI_FIRMWARE_VOLUME_BLOCK2_PROTOCOL  *This,
+  IN EFI_LBA                                   Lba,
+  IN UINTN                                     Offset,
+  IN OUT UINTN                                 *NumBytes,
+  IN UINT8                                     *Buffer
   )
 {
-  gBS->CloseEvent (Event);
-  mReadyToBootEvent = NULL;
+  UINT8       *Data;
+  EFI_STATUS  Status;
 
-  if (mSnf != NULL) {
-    SnfiNandBadBlockScan ();
+  if ((Lba >= mRamSize / SNFI_NAND_FVB_BLOCK_SIZE) ||
+      (Offset > SNFI_NAND_FVB_BLOCK_SIZE))
+  {
+    return EFI_INVALID_PARAMETER;
   }
+
+  Status = EFI_SUCCESS;
+  if (*NumBytes > SNFI_NAND_FVB_BLOCK_SIZE - Offset) {
+    *NumBytes = SNFI_NAND_FVB_BLOCK_SIZE - Offset;
+    Status    = EFI_BAD_BUFFER_SIZE;
+  }
+
+  Data = (UINT8 *)mRamBuffer + (UINTN)Lba * SNFI_NAND_FVB_BLOCK_SIZE + Offset;
+  CopyMem (Data, Buffer, *NumBytes);
+  FvbChanged ();
+  return Status;
 }
+
+STATIC
+EFI_STATUS
+EFIAPI
+FvbEraseBlocks (
+  IN CONST EFI_FIRMWARE_VOLUME_BLOCK2_PROTOCOL  *This,
+  ...
+  )
+{
+  VA_LIST  Args;
+  EFI_LBA  StartingLba;
+  UINTN    NumOfLba;
+  UINT8    *ErasePtr;
+
+  VA_START (Args, This);
+  do {
+    StartingLba = VA_ARG (Args, EFI_LBA);
+    if (StartingLba == EFI_LBA_LIST_TERMINATOR) {
+      break;
+    }
+
+    NumOfLba = VA_ARG (Args, UINTN);
+    if ((StartingLba > mRamSize / SNFI_NAND_FVB_BLOCK_SIZE) ||
+        (NumOfLba > mRamSize / SNFI_NAND_FVB_BLOCK_SIZE - StartingLba))
+    {
+      VA_END (Args);
+      return EFI_INVALID_PARAMETER;
+    }
+  } while (TRUE);
+
+  VA_END (Args);
+  VA_START (Args, This);
+  do {
+    StartingLba = VA_ARG (Args, EFI_LBA);
+    if (StartingLba == EFI_LBA_LIST_TERMINATOR) {
+      break;
+    }
+
+    NumOfLba = VA_ARG (Args, UINTN);
+    ErasePtr = (UINT8 *)mRamBuffer + (UINTN)StartingLba * SNFI_NAND_FVB_BLOCK_SIZE;
+    SetMem (ErasePtr, NumOfLba * SNFI_NAND_FVB_BLOCK_SIZE, ERASED_UINT8);
+  } while (TRUE);
+
+  VA_END (Args);
+  FvbChanged ();
+  return EFI_SUCCESS;
+}
+
+STATIC SNFI_NAND_FVB_DEVICE  mFvbTemplate = {
+  SNFI_NAND_SIGNATURE,
+  {
+    // MemMapDevPath
+    {
+      {
+        HARDWARE_DEVICE_PATH,
+        HW_MEMMAP_DP,
+        {
+          (UINT8)sizeof (MEMMAP_DEVICE_PATH),
+          0
+        }
+      },
+      EfiMemoryMappedIO,
+      0,
+      0,
+    },
+    // EndDevPath
+    {
+      END_DEVICE_PATH_TYPE,
+      END_ENTIRE_DEVICE_PATH_SUBTYPE,
+      {
+        (UINT8)sizeof (EFI_DEVICE_PATH_PROTOCOL),
+        0
+      }
+    }
+  },
+  NULL,                           // BufferPtr
+  SNFI_NAND_FVB_BLOCK_SIZE,
+  0,                              // Size
+  {
+    FvbGetAttributes,
+    FvbSetAttributes,
+    FvbGetPhysicalAddress,
+    FvbGetBlockSize,
+    FvbRead,
+    FvbWrite,
+    FvbEraseBlocks,
+    NULL
+  }
+};
+
+//
+// Image contents: firmware volume header and variable store header
+//
+
+STATIC
+EFI_STATUS
+ValidateFvHeader (
+  IN EFI_FIRMWARE_VOLUME_HEADER  *FvHdr
+  )
+{
+  if ((FvHdr->Signature != EFI_FVH_SIGNATURE) ||
+      (FvHdr->Revision != EFI_FVH_REVISION) ||
+      (FvHdr->FvLength != mRamSize) ||
+      (FvHdr->HeaderLength != OFFSET_OF (SNFI_NAND_FV_TEMPLATE, VarHdr)) ||
+      (CalculateSum16 ((UINT16 *)FvHdr, FvHdr->HeaderLength) != 0))
+  {
+    return EFI_NOT_FOUND;
+  }
+
+  return EFI_SUCCESS;
+}
+
+/**
+ * A formatted, empty variable store, as the variable driver expects it at
+ * PcdFlashNvStorageVariableBase64. The FTW working space is left erased: the
+ * FTW driver recognises that and initialises it itself.
+**/
+STATIC
+VOID
+InitializeImage (
+  IN VOID  *Ptr
+  )
+{
+  STATIC SNFI_NAND_FV_TEMPLATE  Template = {
+    {   // EFI_FIRMWARE_VOLUME_HEADER
+      { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },     // ZeroVector
+      EFI_SYSTEM_NV_DATA_FV_GUID,                            // FileSystemGuid
+      0,                                                     // FvLength
+      EFI_FVH_SIGNATURE,                                     // Signature
+      0x4feff,                                               // Attributes
+      0,                                                     // HeaderLength
+      0,                                                     // Checksum
+      0,                                                     // ExtHeaderOffset
+      { 0 },                                                 // Reserved
+      EFI_FVH_REVISION,                                      // Revision
+      {
+        { 0, SNFI_NAND_FVB_BLOCK_SIZE }                      // BlockMap[1]
+      }
+    },
+    { 0, 0 },                                                // EndBlockMap
+    {   // VARIABLE_STORE_HEADER
+      EFI_AUTHENTICATED_VARIABLE_GUID,                       // Signature
+      0,                                                     // Size
+      VARIABLE_STORE_FORMATTED,                              // Format
+      VARIABLE_STORE_HEALTHY,                                // State
+      0,                                                     // Reserved
+      0                                                      // Reserved1
+    }
+  };
+
+  EFI_FIRMWARE_VOLUME_HEADER  *Fv;
+
+  CopyMem (Ptr, &Template, sizeof (Template));
+
+  Fv               = (EFI_FIRMWARE_VOLUME_HEADER *)Ptr;
+  Fv->FvLength     = mRamSize;
+  Fv->HeaderLength = OFFSET_OF (SNFI_NAND_FV_TEMPLATE, VarHdr);
+  Fv->BlockMap[0].NumBlocks = mRamSize / SNFI_NAND_FVB_BLOCK_SIZE;
+  Fv->Checksum      = CalculateCheckSum16 (Ptr, Fv->HeaderLength);
+  ((VARIABLE_STORE_HEADER *)((UINT8 *)Ptr + Fv->HeaderLength))->Size =
+    FixedPcdGet32 (PcdFlashNvStorageVariableSize) - sizeof (VARIABLE_STORE_HEADER);
+}
+
+//
+// NAND side: copies, header, load and flush
+//
+
+/**
+ * Address of a page of a copy: the copy's blocks are its good blocks in
+ * order; page 0 of a copy carries the header.
+**/
+STATIC
+UINT64
+NvramPageAddress (
+  IN UINTN  Copy,
+  IN UINTN  Page
+  )
+{
+  UINTN  PagesPerBlock = mInfo.blocksize / mInfo.pagesize;
+  UINTN  Block         = mCopyBlocks[Copy * mBlocksPerCopy + Page / PagesPerBlock];
+
+  return Block * mInfo.blocksize + (Page % PagesPerBlock) * (UINT64)mInfo.pagesize;
+}
+
+/**
+ * Read the header of a copy. The caller checks Magic and HeaderCrc.
+**/
+STATIC
+EFI_STATUS
+NvramReadHeader (
+  IN  UINTN             Copy,
+  OUT SNFI_NAND_HEADER  *Header
+  )
+{
+  if (mtk_snand_read_page (mSnf, NvramPageAddress (Copy, 0), mScratchPage, NULL, false) != 0) {
+    return EFI_DEVICE_ERROR;
+  }
+
+  CopyMem (Header, mScratchPage, sizeof (*Header));
+  if ((Header->Magic != SNFI_NAND_HDR_MAGIC) ||
+      (Header->Version != SNFI_NAND_HDR_VERSION) ||
+      (Header->PayloadSize != mRamSize) ||
+      (Header->HeaderCrc != CalculateCrc32 (Header, OFFSET_OF (SNFI_NAND_HEADER, HeaderCrc))))
+  {
+    return EFI_NOT_FOUND;
+  }
+
+  return EFI_SUCCESS;
+}
+
+/**
+ * Read the image of a copy into the RAM buffer and check its CRC.
+**/
+STATIC
+EFI_STATUS
+NvramReadPayload (
+  IN UINTN  Copy
+  )
+{
+  UINTN  Page;
+  UINTN  Offset;
+  UINTN  Length;
+
+  for (Page = 1; Page <= mPayloadPages; Page++) {
+    Offset = (Page - 1) * mInfo.pagesize;
+    Length = MIN ((UINTN)mInfo.pagesize, mRamSize - Offset);
+    if (Length == (UINTN)mInfo.pagesize) {
+      if (mtk_snand_read_page (mSnf, NvramPageAddress (Copy, Page), (UINT8 *)mRamBuffer + Offset, NULL, false) != 0) {
+        return EFI_DEVICE_ERROR;
+      }
+    } else {
+      // Last page of the image is short: read the whole page into scratch
+      if (mtk_snand_read_page (mSnf, NvramPageAddress (Copy, Page), mScratchPage, NULL, false) != 0) {
+        return EFI_DEVICE_ERROR;
+      }
+
+      CopyMem ((UINT8 *)mRamBuffer + Offset, mScratchPage, Length);
+    }
+  }
+
+  return EFI_SUCCESS;
+}
+
+/**
+ * Load the newest valid copy. Without one, a new empty image is created and
+ * marked dirty so that the first flush writes it.
+**/
+STATIC
+EFI_STATUS
+NvramLoad (
+  VOID
+  )
+{
+  SNFI_NAND_HEADER  Header;
+  SNFI_NAND_HEADER  Best;
+  EFI_STATUS        Status;
+  INTN              Copy;
+
+  mActiveCopy = -1;
+  mSequence   = 0;
+  Best.Magic  = 0;
+
+  for (Copy = 0; Copy < (INTN)mCopies; Copy++) {
+    Status = NvramReadHeader ((UINTN)Copy, &Header);
+    if (EFI_ERROR (Status)) {
+      if (Status == EFI_DEVICE_ERROR) {
+        DEBUG ((DEBUG_WARN, "SnfiNand: copy %u header unreadable\n", (UINT32)Copy));
+      } else {
+        DEBUG ((DEBUG_INFO, "SnfiNand: copy %u is empty or not ours\n", (UINT32)Copy));
+      }
+
+      continue;
+    }
+
+    if ((Best.Magic == SNFI_NAND_HDR_MAGIC) && (Header.Sequence <= Best.Sequence)) {
+      continue;
+    }
+
+    if (EFI_ERROR (NvramReadPayload ((UINTN)Copy))) {
+      DEBUG ((DEBUG_WARN, "SnfiNand: copy %u payload unreadable\n", (UINT32)Copy));
+      continue;
+    }
+
+    if (CalculateCrc32 (mRamBuffer, mRamSize) != Header.PayloadCrc) {
+      DEBUG ((DEBUG_WARN, "SnfiNand: copy %u: CRC mismatch\n", (UINT32)Copy));
+      continue;
+    }
+
+    Best        = Header;
+    mActiveCopy = Copy;
+  }
+
+  if (mActiveCopy >= 0) {
+    mSequence = Best.Sequence;
+    mDirty    = FALSE;
+    if (ValidateFvHeader ((EFI_FIRMWARE_VOLUME_HEADER *)mRamBuffer) != EFI_SUCCESS) {
+      DEBUG ((DEBUG_WARN, "SnfiNand: stored image has no valid FV header, starting anew\n"));
+      goto NewImage;
+    }
+
+    DEBUG ((DEBUG_INFO, "SnfiNand: image loaded from copy %u, sequence %u\n", (UINT32)mActiveCopy, mSequence));
+    return EFI_SUCCESS;
+  }
+
+NewImage:
+  SetMem (mRamBuffer, mRamSize, ERASED_UINT8);
+  InitializeImage (mRamBuffer);
+  mActiveCopy = -1;
+  mSequence   = 0;
+  mDirty      = TRUE;
+  DEBUG ((DEBUG_INFO, "SnfiNand: no valid image in the flash, a new one is created\n"));
+  return EFI_NOT_FOUND;
+}
+
+/**
+ * Write the RAM image into the inactive copy of the region. The header page,
+ * which makes the copy valid, is written last.
+**/
+EFI_STATUS
+SnfiNandFlush (
+  VOID
+  )
+{
+  SNFI_NAND_HEADER  *Header;
+  UINTN             Target;
+  UINTN             Page;
+  UINTN             Index;
+  UINTN             Offset;
+  UINTN             Length;
+  EFI_STATUS        Status;
+
+  if (!mNandUsable || !mDirty || mFlushing) {
+    return EFI_SUCCESS;
+  }
+
+  mFlushing = TRUE;
+  Status    = EFI_DEVICE_ERROR;
+
+  // With a single copy the image is rewritten in place
+  Target = (mActiveCopy < 0) ? 0 : (UINTN)(mActiveCopy ^ 1);
+  if (Target >= mCopies) {
+    Target = (UINTN)mActiveCopy;
+  }
+
+  for (Index = 0; Index < mBlocksPerCopy; Index++) {
+    if (mtk_snand_erase_block (mSnf, mCopyBlocks[Target * mBlocksPerCopy + Index]) != 0) {
+      DEBUG ((DEBUG_ERROR, "SnfiNand: erase failed, copy %u block %u\n", (UINT32)Target, (UINT32)Index));
+      goto Done;
+    }
+  }
+
+  for (Page = 1; Page <= mPayloadPages; Page++) {
+    Offset = (Page - 1) * mInfo.pagesize;
+    Length = MIN ((UINTN)mInfo.pagesize, mRamSize - Offset);
+    if (Length == (UINTN)mInfo.pagesize) {
+      if (mtk_snand_write_page (mSnf, NvramPageAddress (Target, Page), (UINT8 *)mRamBuffer + Offset, NULL, false) != 0) {
+        DEBUG ((DEBUG_ERROR, "SnfiNand: write failed, copy %u page %u\n", (UINT32)Target, (UINT32)Page));
+        goto Done;
+      }
+    } else {
+      SetMem (mScratchPage, mInfo.pagesize, ERASED_UINT8);
+      CopyMem (mScratchPage, (UINT8 *)mRamBuffer + Offset, Length);
+      if (mtk_snand_write_page (mSnf, NvramPageAddress (Target, Page), mScratchPage, NULL, false) != 0) {
+        DEBUG ((DEBUG_ERROR, "SnfiNand: write failed, copy %u page %u\n", (UINT32)Target, (UINT32)Page));
+        goto Done;
+      }
+    }
+  }
+
+  SetMem (mScratchPage, mInfo.pagesize, ERASED_UINT8);
+  Header                = (SNFI_NAND_HEADER *)mScratchPage;
+  Header->Magic         = SNFI_NAND_HDR_MAGIC;
+  Header->Version       = SNFI_NAND_HDR_VERSION;
+  Header->Sequence      = mSequence + 1;
+  Header->PayloadSize   = (UINT32)mRamSize;
+  Header->PayloadCrc    = (UINT32)CalculateCrc32 (mRamBuffer, mRamSize);
+  Header->HeaderCrc     = (UINT32)CalculateCrc32 (Header, OFFSET_OF (SNFI_NAND_HEADER, HeaderCrc));
+  if (mtk_snand_write_page (mSnf, NvramPageAddress (Target, 0), mScratchPage, NULL, false) != 0) {
+    DEBUG ((DEBUG_ERROR, "SnfiNand: write failed, copy %u header\n", (UINT32)Target));
+    goto Done;
+  }
+
+  mActiveCopy = (INTN)Target;
+  mSequence++;
+  mDirty   = FALSE;
+  Status   = EFI_SUCCESS;
+  DEBUG ((DEBUG_INFO, "SnfiNand: image written to copy %u, sequence %u\n", (UINT32)Target, mSequence));
+
+Done:
+  mFlushing = FALSE;
+  return Status;
+}
+
+/**
+  Collect the good blocks of the region: the first mBlocksPerCopy ones form
+  copy A, the next ones copy B.
+**/
+STATIC
+VOID
+NvramMapBlocks (
+  VOID
+  )
+{
+  UINT64  Offset;
+  UINTN   PagesPerBlock = mInfo.blocksize / mInfo.pagesize;
+  UINTN   Good          = 0;
+  INTN    Ret;
+
+  mPayloadPages  = (UINT32)((mRamSize + mInfo.pagesize - 1) / mInfo.pagesize);
+  mBlocksPerCopy = (mPayloadPages + PagesPerBlock) / PagesPerBlock;
+
+  for (Offset = SNFI_NAND_NVRAM_BASE;
+       Offset < SNFI_NAND_NVRAM_BASE + SNFI_NAND_NVRAM_SPAN * (UINT64)mInfo.blocksize;
+       Offset += mInfo.blocksize)
+  {
+    Ret = mtk_snand_block_isbad (mSnf, Offset);
+    if (Ret < 0) {
+      DEBUG ((DEBUG_WARN, "SnfiNand: bad block check failed at 0x%lx\n", Offset));
+      break;
+    }
+
+    if (Ret == 0) {
+      mCopyBlocks[Good++] = Offset;
+      if (Good == 2 * mBlocksPerCopy) {
+        break;
+      }
+    }
+  }
+
+  mCopies = Good / mBlocksPerCopy;
+  DEBUG ((
+    DEBUG_INFO,
+    "SnfiNand: NVRAM at 0x%lx: image %u KiB = %u pages, %u block(s) per copy, %u cop%s\n",
+    SNFI_NAND_NVRAM_BASE,
+    (UINT32)(mRamSize >> 10),
+    mPayloadPages,
+    (UINT32)mBlocksPerCopy,
+    (UINT32)mCopies,
+    (mCopies == 1) ? "y" : "ies"
+    ));
+}
+
+//
+// Diagnostics
+//
 
 /** Hex dump of 16 bytes into a 33 character line (NUL terminated). **/
 STATIC
@@ -139,8 +751,8 @@ SnfiNandAllFF (
 }
 
 /**
-  Show the first page of the flash: it tells an erased chip, a vendor loader
-  and a foreign ECC layout apart at a glance.
+ * Show the first page of the flash: it tells an erased chip, a vendor loader
+ * and a foreign ECC layout apart at a glance.
 **/
 STATIC
 VOID
@@ -197,6 +809,138 @@ Done:
   }
 }
 
+/**
+ * Count the bad blocks of the chip and list the first ones. The marker is
+ * read from the first page of every block, so the scan costs one page read
+ * per block (about half a second for a 128 MiB chip).
+**/
+STATIC
+VOID
+SnfiNandBadBlockScan (
+  VOID
+  )
+{
+  UINT64   Offset;
+  UINT64   BadCount    = 0;
+  UINT64   BadOffsets[SNFI_NAND_MAX_REPORTED_BAD];
+  INTN     Ret;
+  UINTN    Index;
+  CHAR8    Line[SNFI_NAND_MAX_REPORTED_BAD * 12 + 1];
+  UINTN    Len;
+
+  SetMem (BadOffsets, sizeof (BadOffsets), 0xFF);
+
+  for (Offset = 0; Offset < mInfo.chipsize; Offset += mInfo.blocksize) {
+    Ret = mtk_snand_block_isbad (mSnf, Offset);
+    if (Ret > 0) {
+      if (BadCount < SNFI_NAND_MAX_REPORTED_BAD) {
+        BadOffsets[BadCount] = Offset;
+      }
+
+      BadCount++;
+    } else if (Ret < 0) {
+      DEBUG ((DEBUG_WARN, "SnfiNand: bad block check failed at 0x%lx: %d\n", Offset, (INT32)Ret));
+    }
+  }
+
+  Len      = 0;
+  Line[0]  = '\0';
+  for (Index = 0; Index < BadCount && Index < SNFI_NAND_MAX_REPORTED_BAD; Index++) {
+    Len += (UINTN)AsciiSPrint (
+             Line + Len,
+             sizeof (Line) - Len,
+             "%a0x%lx",
+             (Index == 0) ? "" : " ",
+             BadOffsets[Index]
+             );
+  }
+
+  DEBUG ((
+    DEBUG_INFO,
+    "SnfiNand: bad blocks: %u of %u%s%a%a\n",
+    (UINT32)BadCount,
+    (UINT32)(mInfo.chipsize / mInfo.blocksize),
+    (BadCount == 0) ? "" : ": ",
+    Line,
+    (BadCount > SNFI_NAND_MAX_REPORTED_BAD) ? " ..." : ""
+    ));
+}
+
+//
+// Events
+//
+
+STATIC
+VOID
+EFIAPI
+SnfiNandTimer (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  SnfiNandFlush ();
+}
+
+STATIC
+VOID
+EFIAPI
+SnfiNandExitBootServices (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  SnfiNandFlush ();
+}
+
+STATIC
+VOID
+EFIAPI
+SnfiNandReadyToBoot (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  gBS->CloseEvent (Event);
+  mReadyToBootEvent = NULL;
+
+  SnfiNandFlush ();
+  SnfiNandBadBlockScan ();
+}
+
+STATIC
+VOID
+EFIAPI
+SnfiNandVirtualAddressChange (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  EfiConvertPointer (0x0, &mRamBuffer);
+  EfiConvertPointer (0x0, &mFvb.BufferPtr);
+  EfiConvertPointer (0x0, (VOID **)&mScratchPage);
+  EfiConvertPointer (0x0, (VOID **)&mSavedResetSystem);
+  Mt7988SnfiConvertPointers (&mSnf);
+}
+
+/**
+ * ResetSystem hook: the image is written before every reset, cold or warm,
+ * boot time or runtime, so a reset from the shell or the OS never loses the
+ * last variable update.
+**/
+STATIC
+VOID
+EFIAPI
+SnfiNandResetSystem (
+  IN EFI_RESET_TYPE  ResetType,
+  IN EFI_STATUS      ResetStatus,
+  IN UINTN           DataSize,
+  IN VOID            *ResetData OPTIONAL
+  )
+{
+  SnfiNandFlush ();
+  mSavedResetSystem (ResetType, ResetStatus, DataSize, ResetData);
+}
+
 EFI_STATUS
 EFIAPI
 SnfiNandDxeEntryPoint (
@@ -204,38 +948,113 @@ SnfiNandDxeEntryPoint (
   IN EFI_SYSTEM_TABLE  *SystemTable
   )
 {
-  EFI_STATUS  Status;
+  EFI_STATUS     Status;
+  EFI_HANDLE     Handle;
+  RETURN_STATUS  PcdStatus;
+
+  mRamSize = FixedPcdGet32 (PcdFlashNvStorageVariableSize) +
+             FixedPcdGet32 (PcdFlashNvStorageFtwWorkingSize) +
+             FixedPcdGet32 (PcdFlashNvStorageFtwSpareSize);
+  if ((mRamSize % SNFI_NAND_FVB_BLOCK_SIZE) != 0) {
+    DEBUG ((DEBUG_ERROR, "SnfiNand: NV sizes are not a multiple of the block size\n"));
+    return EFI_INVALID_PARAMETER;
+  }
 
   Status = Mt7988SnfiInit (&mSnf);
   if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_WARN, "SnfiNand: no SPI NAND flash behind the SNFI controller (%r)\n", Status));
-    return EFI_SUCCESS;
+    DEBUG ((DEBUG_WARN, "SnfiNand: no SPI NAND flash behind the SNFI controller (%r), variables stay in RAM\n", Status));
+  } else {
+    Status = Mt7988SnfiGetChipInfo (mSnf, &mInfo);
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_WARN, "SnfiNand: chip info unavailable (%r), variables stay in RAM\n", Status));
+      Mt7988SnfiFree (mSnf);
+      mSnf = NULL;
+    }
   }
 
-  Status = Mt7988SnfiGetChipInfo (mSnf, &mInfo);
-  if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_WARN, "SnfiNand: chip info unavailable (%r)\n", Status));
-    Mt7988SnfiFree (mSnf);
-    mSnf = NULL;
-    return EFI_SUCCESS;
+  mRamBuffer = AllocateRuntimePages (EFI_SIZE_TO_PAGES (mRamSize));
+  ASSERT (mRamBuffer != NULL);
+
+  if (mSnf != NULL) {
+    DEBUG ((
+      DEBUG_INFO,
+      "SnfiNand: %a: %u MiB, block %u KiB, page %u+%u, %u x %u B sectors, %u-bit ECC, %u spare bytes per sector\n",
+      mInfo.model,
+      (UINT32)(mInfo.chipsize >> 20),
+      mInfo.blocksize >> 10,
+      mInfo.pagesize,
+      mInfo.sparesize,
+      mInfo.num_sectors,
+      mInfo.sector_size,
+      mInfo.ecc_strength,
+      mInfo.spare_per_sector
+      ));
+
+    SnfiNandReportFirstPage ();
+
+    mScratchPage = AllocateRuntimePool (mInfo.pagesize);
+    ASSERT (mScratchPage != NULL);
+
+    NvramMapBlocks ();
+    if (mCopies == 0) {
+      DEBUG ((DEBUG_ERROR, "SnfiNand: not enough good blocks for the NVRAM, variables stay in RAM\n"));
+      mNandUsable = FALSE;
+    } else {
+      mNandUsable = TRUE;
+      NvramLoad ();
+    }
+  } else {
+    SetMem (mRamBuffer, mRamSize, ERASED_UINT8);
+    InitializeImage (mRamBuffer);
   }
 
-  DEBUG ((
-    DEBUG_INFO,
-    "SnfiNand: %a: %u MiB, block %u KiB, page %u+%u, %u x %u B sectors, %u-bit ECC, %u spare bytes per sector\n",
-    mInfo.model,
-    (UINT32)(mInfo.chipsize >> 20),
-    mInfo.blocksize >> 10,
-    mInfo.pagesize,
-    mInfo.sparesize,
-    mInfo.num_sectors,
-    mInfo.sector_size,
-    mInfo.ecc_strength,
-    mInfo.spare_per_sector
-    ));
+  PcdStatus = PcdSet64S (PcdFlashNvStorageVariableBase64, (UINTN)mRamBuffer);
+  ASSERT_RETURN_ERROR (PcdStatus);
+  PcdStatus = PcdSet64S (
+                PcdFlashNvStorageFtwWorkingBase64,
+                (UINTN)mRamBuffer + FixedPcdGet32 (PcdFlashNvStorageVariableSize)
+                );
+  ASSERT_RETURN_ERROR (PcdStatus);
+  PcdStatus = PcdSet64S (
+                PcdFlashNvStorageFtwSpareBase64,
+                (UINTN)mRamBuffer + FixedPcdGet32 (PcdFlashNvStorageVariableSize) +
+                FixedPcdGet32 (PcdFlashNvStorageFtwWorkingSize)
+                );
+  ASSERT_RETURN_ERROR (PcdStatus);
 
-  SnfiNandReportFirstPage ();
+  CopyMem (&mFvb, &mFvbTemplate, sizeof (mFvb));
+  mFvb.BufferPtr                         = mRamBuffer;
+  mFvb.Size                              = mRamSize;
+  mFvb.DevicePath.MemMapDevPath.StartingAddress = (EFI_PHYSICAL_ADDRESS)(UINTN)mRamBuffer;
+  mFvb.DevicePath.MemMapDevPath.EndingAddress    = (EFI_PHYSICAL_ADDRESS)(UINTN)mRamBuffer + mRamSize - 1;
 
+  Handle = 0;
+  Status = gBS->InstallMultipleProtocolInterfaces (
+                  &Handle,
+                  &gEfiFirmwareVolumeBlock2ProtocolGuid,
+                  &mFvb.FwVolBlockInstance,
+                  &gEfiDevicePathProtocolGuid,
+                  &mFvb.DevicePath,
+                  NULL
+                  );
+  ASSERT_EFI_ERROR (Status);
+
+  mSavedResetSystem  = gRT->ResetSystem;
+  gRT->ResetSystem   = SnfiNandResetSystem;
+
+  Status = gBS->CreateEvent (EVT_TIMER | EVT_NOTIFY_SIGNAL, TPL_CALLBACK, SnfiNandTimer, NULL, &mTimerEvent);
+  if (!EFI_ERROR (Status)) {
+    gBS->SetTimer (mTimerEvent, TimerPeriodic, SNFI_NAND_FLUSH_PERIOD);
+  }
+
+  Status = gBS->CreateEventEx (
+                  EVT_NOTIFY_SIGNAL,
+                  TPL_CALLBACK,
+                  SnfiNandExitBootServices,
+                  NULL,
+                  &gEfiEventExitBootServicesGuid,
+                  &mExitBootServicesEvent
+                  );
   Status = gBS->CreateEventEx (
                   EVT_NOTIFY_SIGNAL,
                   TPL_CALLBACK,
@@ -244,9 +1063,13 @@ SnfiNandDxeEntryPoint (
                   &gEfiEventReadyToBootGuid,
                   &mReadyToBootEvent
                   );
-  if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_WARN, "SnfiNand: ReadyToBoot listener not installed: %r\n", Status));
-  }
-
+  Status = gBS->CreateEventEx (
+                  EVT_NOTIFY_SIGNAL,
+                  TPL_NOTIFY,
+                  SnfiNandVirtualAddressChange,
+                  NULL,
+                  &gEfiEventVirtualAddressChangeGuid,
+                  &mVirtualAddressEvent
+                  );
   return EFI_SUCCESS;
 }

@@ -21,6 +21,7 @@
 #include <Library/Mt7988GpioLib.h>
 #include <Library/PrintLib.h>
 #include <Library/UefiBootServicesTableLib.h>
+#include <Library/UefiRuntimeLib.h>
 
 #include <Library/Mt7988SnfiLib.h>
 
@@ -137,15 +138,63 @@ SnfiPlatformSetup (
 }
 
 //
-// Glue expected by Snfi/mtk-snand-os.h
+// Glue expected by Snfi/mtk-snand-os.h. Everything lives in runtime memory:
+// the NAND is written after ExitBootServices too (UEFI variables of the OS).
 //
+
+#define SNFI_DMA_POOL_PAGES             8
+
+STATIC UINTN  mDmaPhysical;
+STATIC UINTN  mDmaVirtual;
 
 VOID *
 mtk_snand_mem_alloc (
   size_t  size
   )
 {
-  return AllocatePool (size);
+  return AllocateRuntimePool (size);
+}
+
+VOID
+mtk_snand_mem_free (
+  void  *ptr
+  )
+{
+  if (ptr != NULL) {
+    FreePool (ptr);
+  }
+}
+
+VOID *
+mtk_snand_dma_alloc (
+  size_t  size
+  )
+{
+  VOID  *Ptr;
+
+  // Identity mapped while boot services run: the address is the physical one
+  Ptr         = AllocateRuntimePages (SNFI_DMA_POOL_PAGES);
+  mDmaVirtual = (UINTN)Ptr;
+  mDmaPhysical = mDmaVirtual;
+  return Ptr;
+}
+
+VOID
+mtk_snand_dma_free (
+  void  *ptr
+  )
+{
+  if (ptr != NULL) {
+    FreePages (ptr, SNFI_DMA_POOL_PAGES);
+  }
+}
+
+uintptr_t
+mtk_snand_dma_phys (
+  void  *vaddr
+  )
+{
+  return (uintptr_t)((UINTN)vaddr - mDmaVirtual + mDmaPhysical);
 }
 
 int
@@ -229,4 +278,22 @@ Mt7988SnfiFree (
   )
 {
   mtk_snand_cleanup (Snf);
+}
+
+VOID
+EFIAPI
+Mt7988SnfiConvertPointers (
+  IN OUT struct mtk_snand  **Snf
+  )
+{
+  if ((Snf == NULL) || (*Snf == NULL)) {
+    return;
+  }
+
+  EfiConvertPointer (0x0, (VOID **)Snf);
+  EfiConvertPointer (0x0, (VOID **)&(*Snf)->page_cache);
+  EfiConvertPointer (0x0, (VOID **)&(*Snf)->buf_cache);
+  EfiConvertPointer (0x0, (VOID **)&(*Snf)->sect_bf);
+  EfiConvertPointer (0x0, (VOID **)&(*Snf)->pdev);
+  mDmaVirtual = (UINTN)(*Snf)->page_cache;
 }
