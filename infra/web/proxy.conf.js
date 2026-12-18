@@ -1,5 +1,5 @@
-// Dev-прокси Angular (npm run start) → backend-контейнер aptly-gw (:8081).
-// aptly наружу не торчит: /api идёт через auth-гейтвей.
+// Dev proxy of Angular (npm start) -> the aptly-gw container (:8081).
+// aptly is not exposed: /api goes through the authentication gateway.
 const PROXY_CONFIG = [
   {
     context: ['/api'],
