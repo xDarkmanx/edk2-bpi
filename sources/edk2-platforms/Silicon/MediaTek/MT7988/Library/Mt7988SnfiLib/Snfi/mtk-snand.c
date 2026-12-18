@@ -915,6 +915,20 @@ static void mtk_snand_from_raw_page(struct mtk_snand *snf, void *buf, void *oob)
 	}
 }
 
+/* The raw page in the cache: sectors of data and parity, all of it 0xff
+   when the page was never written */
+static bool mtk_snand_is_empty_raw_page(struct mtk_snand *snf)
+{
+	uint32_t i, len = snf->ecc_steps * snf->raw_sector_size;
+
+	for (i = 0; i < len; i++) {
+		if (snf->page_cache[i] != 0xff)
+			return false;
+	}
+
+	return true;
+}
+
 static int mtk_snand_do_read_page(struct mtk_snand *snf, uint64_t addr,
 				  void *buf, void *oob, bool raw, bool format)
 {
@@ -941,6 +955,31 @@ retry:
 	ret = mtk_snand_read_cache(snf, page, raw);
 	if (ret < 0 && ret != -EBADMSG)
 		return ret;
+
+	/*
+	 * An erased page is not a valid ECC codeword and is reported as
+	 * uncorrectable. Read it once more without ECC: all 0xff means the page
+	 * was never written, which is not an error. Without this, probing a
+	 * never-written area (fresh flash, new NVRAM region) fails, and every
+	 * such read costs the 16 retries of the sample delay scan below.
+	 */
+	if (ret == -EBADMSG && snf->nfi_soc->empty_page_check) {
+		ret = mtk_snand_read_cache(snf, page, true);
+		if (ret < 0)
+			return ret;
+
+		if (mtk_snand_is_empty_raw_page(snf)) {
+			if (buf)
+				memset(buf, 0xff, snf->writesize);
+
+			if (oob)
+				memset(oob, 0xff, snf->oobsize);
+
+			return 0;
+		}
+
+		ret = -EBADMSG;
+	}
 
 	if (ret == -EBADMSG && retry_cnt < 16) {
 		nfi_write32(snf, SNF_DLY_CTL3, retry_cnt * 2);

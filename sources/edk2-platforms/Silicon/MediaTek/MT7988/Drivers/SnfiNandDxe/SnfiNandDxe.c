@@ -105,9 +105,42 @@ SnfiNandReadyToBoot (
   }
 }
 
+/** Hex dump of 16 bytes into a 33 character line (NUL terminated). **/
+STATIC
+VOID
+SnfiNandHex16 (
+  OUT CHAR8        *Line,
+  IN  CONST UINT8  *Data
+  )
+{
+  UINTN  Index;
+
+  for (Index = 0; Index < 16; Index++) {
+    AsciiSPrint (Line + 2 * Index, sizeof ("xx") + 1, "%02x", Data[Index]);
+  }
+}
+
+STATIC
+BOOLEAN
+SnfiNandAllFF (
+  IN CONST UINT8  *Data,
+  IN UINTN        Length
+  )
+{
+  UINTN  Index;
+
+  for (Index = 0; Index < Length; Index++) {
+    if (Data[Index] != 0xFF) {
+      return FALSE;
+    }
+  }
+
+  return TRUE;
+}
+
 /**
   Show the first page of the flash: it tells an erased chip, a vendor loader
-  and our own image apart at a glance.
+  and a foreign ECC layout apart at a glance.
 **/
 STATIC
 VOID
@@ -116,35 +149,52 @@ SnfiNandReportFirstPage (
   )
 {
   UINT8   *Page;
-  UINTN   Index;
-  CHAR8   Line[3 * 16 + 1];
+  UINT8   *Oob;
   INTN    Ret;
+  CHAR8   Line[3 * 16 + 1];
+  CHAR8   Line2[3 * 16 + 1];
   BOOLEAN Blank;
 
   Page = AllocatePool (mInfo.pagesize);
-  if (Page == NULL) {
-    return;
+  Oob  = AllocatePool (mInfo.sparesize);
+  if ((Page == NULL) || (Oob == NULL)) {
+    goto Done;
   }
 
   SetMem (Page, mInfo.pagesize, 0xFF);
   Ret = mtk_snand_read_page (mSnf, 0, Page, NULL, false);
-  if (Ret != 0) {
-    DEBUG ((DEBUG_INFO, "SnfiNand: first page not readable (%d): flash erased or absent?\n", (INT32)Ret));
+  if (Ret == 0) {
+    SnfiNandHex16 (Line, Page);
+    Blank = SnfiNandAllFF (Page, 16);
+    DEBUG ((DEBUG_INFO, "SnfiNand: offset 0: %a%a\n", Line, Blank ? " (blank)" : ""));
+    goto Done;
+  }
+
+  // Not decodable with our ECC layout. The raw content shows whether the
+  // page carries data written in another layout (on-die ECC, other sector
+  // size) or the read itself is broken (nothing readable at all).
+  SetMem (Page, mInfo.pagesize, 0xFF);
+  SetMem (Oob, mInfo.sparesize, 0xFF);
+  Ret = mtk_snand_read_page (mSnf, 0, Page, Oob, true);
+  SnfiNandHex16 (Line, Page);
+  SnfiNandHex16 (Line2, Oob);
+  Blank = SnfiNandAllFF (Page, 16) && SnfiNandAllFF (Oob, 16);
+  DEBUG ((
+    DEBUG_INFO,
+    "SnfiNand: offset 0: ECC decode failed; raw data %a, raw OOB %a%a\n",
+    Line,
+    Line2,
+    Blank ? " (blank)" : " (data in a foreign ECC layout)"
+    ));
+
+Done:
+  if (Page != NULL) {
     FreePool (Page);
-    return;
   }
 
-  Line[0] = '\0';
-  Blank  = TRUE;
-  for (Index = 0; Index < 16; Index++) {
-    AsciiSPrint (Line + 2 * Index, sizeof (Line) - 2 * Index, "%02x", Page[Index]);
-    if (Page[Index] != 0xFF) {
-      Blank = FALSE;
-    }
+  if (Oob != NULL) {
+    FreePool (Oob);
   }
-
-  DEBUG ((DEBUG_INFO, "SnfiNand: offset 0: %a%a\n", Line, Blank ? " (blank)" : ""));
-  FreePool (Page);
 }
 
 EFI_STATUS
