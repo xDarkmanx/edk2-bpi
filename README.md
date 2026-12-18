@@ -1,141 +1,145 @@
-# edk2-bpi — UEFI-прошивка для Banana Pi BPI-R4 (MediaTek MT7988A)
+# edk2-bpi — UEFI firmware for the Banana Pi BPI-R4 (MediaTek MT7988A)
 
-**EN:** EDK2-based UEFI firmware (BL33) for the Banana Pi BPI-R4 single-board computer
+EDK2-based UEFI firmware (BL33) for the Banana Pi BPI-R4 single-board computer
 (MediaTek MT7988A, ARM64). TF-A (BL2 + BL31) initialises DRAM and starts EDK2 from the
 FIP on the SD card; EDK2 provides a text UEFI over UART, SD/USB storage, an EBBR device
 tree handover and boots any AArch64 EFI payload (GRUB, EFI stub, installers).
-Build: `make docker-build && make fetch-all && make uefi-image`. See `docs/`.
 
-Прошивка заменяет U-Boot в роли BL33. Цепочка загрузки:
+The firmware replaces U-Boot as BL33. Boot chain:
 
 ```
-BootROM → BL2 (TF-A: инициализация DRAM, чтение FIP с SD)
-        → BL31 (TF-A: PSCI, runtime-сервисы)
-        → BL33 = EDK2: UEFI-окружение (Shell, Setup, Boot Manager)
-        → ОС: GRUB / EFI stub / установщик — по стандарту UEFI, DTB через EBBR
+BootROM → BL2 (TF-A: DRAM init, reads the FIP from SD)
+        → BL31 (TF-A: PSCI, runtime services)
+        → BL33 = EDK2: UEFI environment (Shell, Setup, Boot Manager)
+        → OS: GRUB / EFI stub / installer — by the UEFI standard, DTB through EBBR
 ```
 
-Интерфейс — текстовый, по UART (HDMI на плате нет): `Esc`/`F2` — Setup, `F1` — UEFI Shell,
-`Enter` — продолжить загрузку.
+The interface is text-only over UART (the board has no HDMI output): `Esc`/`F2` — Setup,
+`F1` — UEFI Shell, `Enter` — continue booting.
 
-## Статус
+## Status
 
-Проверено на плате (BPI-R4, 8 GiB DDR4):
+Verified on the board (BPI-R4, 8 GiB DDR4):
 
-- старт EDK2 из BL31, определение объёма RAM, UART-консоль, сброс и выключение через PSCI;
-- SD-карта (MSDC) — загрузка с ESP, файловые системы FAT в Shell и Setup;
-- USB 3.0 (xHCI) вместе с впаянным в плату хабом VL822: модем, кардридер, hotplug, загрузка с USB;
-- ID EEPROM (ONIE TlvInfo) — просмотр и правка в Setup (Device Manager → ID EEPROM);
-- устройство-дерево (DTB) для ОС: DTS платы из ядра Linux собирается в прошивку и отдаётся
-  через EBBR configuration table; DTB и оверлеи можно переопределять с раздела ESP;
+- EDK2 starts from BL31, RAM size detection, UART console, reset and shutdown through PSCI;
+- SD card (MSDC) — boot from the ESP, FAT file systems in Shell and Setup;
+- USB 3.0 (xHCI) together with the on-board VL822 hub: modem, card reader, hotplug, boot from USB;
+- ID EEPROM (ONIE TlvInfo) — view and edit in Setup (Device Manager → ID EEPROM);
+- device tree (DTB) for the OS: the board DTS from the Linux kernel is built into the
+  firmware and published through the EBBR configuration table; DTB and overlays can be
+  overridden from the ESP;
 - SMBIOS, UEFI Shell, Boot Manager, Front Page.
 
-Пока нет:
+Not yet:
 
-- **энергонезависимых переменных UEFI** — BootOrder и Boot#### не переживают перезагрузку
-  (ОС грузится по removable-пути `\EFI\BOOT\BOOTAA64.EFI`); хранилище — SPI NAND, в работе;
-- eMMC (шина MSDC0 делится с SD-картой — нужен переключатель выводов и правка драйвера);
-- сеть (SNP/HTTP Boot), PCIe/NVMe, SPI NAND, графика.
+- **non-volatile UEFI variables** — BootOrder and Boot#### do not survive a reboot
+  (the OS boots through the removable path `\EFI\BOOT\BOOTAA64.EFI`); storage — SPI NAND, in progress;
+- eMMC (the MSDC0 bus is shared with the SD slot — needs a pin switch and driver work);
+- network (SNP/HTTP Boot), PCIe/NVMe, SPI NAND, graphics.
 
-## Компоненты и версии
+## Components and versions
 
-Исходники не хранятся в репозитории — `make fetch-all` скачивает ровно те коммиты,
-на которых проект собирается и проверяется. Пины — в `configs/`:
+The sources are not stored in the repository — `make fetch-all` downloads exactly the
+commits the project is built and verified with. Pins are in `configs/`:
 
-| Компонент | Репозиторий, ветка | Коммит | Что даёт |
+| Component | Repository, branch | Commit | Provides |
 |---|---|---|---|
 | TF-A (MediaTek APSOC) | `frank-w/u-boot`, `mtk-atf-2026` | `5ef7f379d5d9` | BL2 + BL31, FIP |
 | EDK2 | `tianocore/edk2`, `master` | `2970e5699ba6` | BL33, BaseTools |
-| Платформа EDK2 | `sources/edk2-platforms/` (в этом репозитории, в git) | — | `Silicon/MediaTek/MT7988`, `Platform/BananaPi/BPI-R4` |
+| Platform | `sources/edk2-platforms/` (this repository) | — | `Silicon/MediaTek/MT7988`, `Platform/BananaPi/BPI-R4` |
 
-Небольшие правки upstream-деревьев лежат патчами в `patches/` и применяются при сборке.
+Small changes to the upstream trees are kept as patches in `patches/` and applied at build time.
 
-> Пин TF-A переведён с `mtk-atf-2025` (`b03fcfbc2285`, TF-A 2.12, проверен на плате)
-> на `mtk-atf-2026` (`5ef7f379d5d9`, TF-A 2.14) 18.12.2026 и проходит проверку на плате.
-> Если новая версия ведёт себя иначе — откатите `ATF_COMMIT` в `configs/atf-source.conf`.
+> The TF-A pin moved from `mtk-atf-2025` (`b03fcfbc2285`, TF-A 2.12, verified on the board)
+> to `mtk-atf-2026` (`5ef7f379d5d9`, TF-A 2.14) on 2026-12-18 and is being verified on the board.
+> If the new version behaves differently, revert `ATF_COMMIT` in `configs/atf-source.conf`.
 
-## Что нужно
+## Requirements
 
-- Хост x86_64 с Linux, Docker (сборка идёт в контейнере), `git`, `make`, `python3`
-  (для `make preflight`), около 2 ГиБ под исходники и 1–2 ГиБ под каждый образ SD.
-- Banana Pi BPI-R4, SD-карта (≥ 1 ГиБ), USB-UART платформы (порт USB-C, 115200 8n1).
+- x86_64 Linux host with Docker (the build runs in a container), `git`, `make`, `python3`
+  (for `make preflight`), about 2 GiB for the sources and 1–2 GiB per SD image;
+- Banana Pi BPI-R4, SD card (≥ 1 GiB), the platform's USB-UART (USB-C port, 115200 8n1).
 
-## Сборка
+## Building
 
 ```bash
 git clone https://github.com/xDarkmanx/edk2-bpi.git
 cd edk2-bpi
 
-make docker-build      # образ Docker с кросс-компилятором aarch64 (один раз, ~10 минут)
-make fetch-all         # TF-A и EDK2 на запиненных коммитах (на хосте, ~400 МиБ)
-make uefi-image        # EDK2 → BL2 + FIP → образ SD
+make docker-build      # Docker image with the aarch64 cross compiler (once, ~10 minutes)
+make fetch-all         # TF-A and EDK2 at the pinned commits (on the host, ~400 MiB)
+make uefi-image        # EDK2 → BL2 + FIP → SD image
 ```
 
-Полный список целей и параметров — `make help`. Результаты:
+The full list of targets and parameters — `make help`. Results:
 
-| Файл | Что это |
+| File | What it is |
 |---|---|
-| `output/images/bpi-r4-sdmmc-8g-uefi-<дата>.img` | готовый образ SD (GPT + BL2 + FIP + ESP) |
-| `output/atf/bl2-sdmmc-8g-uefi.img` | BL2 — в раздел `bl2` |
-| `output/atf/fip-sdmmc-8g-uefi.bin` | FIP: BL31 + BL33 (EDK2) — в раздел `fip` |
-| `output/edk2/BL33_AP_UEFI.Fv` | EDK2 как BL33 (то, что кладётся в FIP) |
-| `output/edk2/build-DEBUG.log` | полный лог сборки EDK2 |
+| `output/images/bpi-r4-sdmmc-8g-uefi-<date>.img` | ready SD image (GPT + BL2 + FIP + ESP) |
+| `output/atf/bl2-sdmmc-8g-uefi.img` | BL2 — goes to the `bl2` partition |
+| `output/atf/fip-sdmmc-8g-uefi.bin` | FIP: BL31 + BL33 (EDK2) — goes to the `fip` partition |
+| `output/edk2/BL33_AP_UEFI.Fv` | EDK2 as BL33 (what goes into the FIP) |
+| `output/edk2/build-DEBUG.log` | full EDK2 build log |
 
-Параметры: `RAM=4g|8g` (по умолчанию 8g), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — подробный лог
-в UART), `ESP_MB=512`, `COMPRESS=1` (сжать BL31/BL33 внутри FIP либо готовый образ в .xz).
-Сборка без образа SD: `make edk2-build` и `make atf-build`.
+Parameters: `RAM=4g|8g` (default 8g), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — verbose UART log),
+`ESP_MB=512`, `COMPRESS=1` (xz-compress BL31/BL33 inside the FIP, or the ready image for
+`create-sd-image`). Building without an SD image: `make edk2-build` and `make atf-build`.
 
-Порядок действий для новичка: [docs/installation.md](docs/installation.md) — записать карту
-и первый запуск; [docs/usage.md](docs/usage.md) — работа с UEFI, загрузка ОС, DTB и оверлеи;
-[docs/development.md](docs/development.md) — как устроен проект, патчи, смена версий.
+Step by step for a newcomer: [docs/installation.md](docs/installation.md) — write the card
+and the first boot; [docs/usage.md](docs/usage.md) — working with the UEFI, booting an OS,
+DTB and overlays; [docs/development.md](docs/development.md) — how the project is organised,
+patches, changing versions.
 
-## Разметка SD-карты
+## SD card layout
 
-| № | Раздел | Сектора (512 Б) | Содержимое |
+| # | Partition | Sectors (512 B) | Contents |
 |---|---|---|---|
-| 1 | `bl2` | 34 … 8191 | BL2 (атрибут GPT 2 — его ищет BootROM) |
-| 2 | `u-boot-env` | 8192 … 9215 | зарезервировано (не используется) |
-| 3 | `factory` | 9216 … 13311 | зарезервировано (не используется) |
-| 4 | `fip` | 13312 … 46079 | FIP 16 МиБ: BL31 + EDK2 (стоковый BL2 режет BL33 до 2 МиБ — снято патчем) |
-| 5 | `ESP` | 47104 … +512 МиБ | FAT32, точка монтирования ОС: `EFI/BOOT/BOOTAA64.EFI`, `dtb/` |
+| 1 | `bl2` | 34 … 8191 | BL2 (GPT attribute 2 — what the BootROM looks for) |
+| 2 | `u-boot-env` | 8192 … 9215 | reserved (unused) |
+| 3 | `factory` | 9216 … 13311 | reserved (unused) |
+| 4 | `fip` | 13312 … 46079 | FIP, 16 MiB (stock BL2 limits BL33 to 2 MiB — lifted by a patch) |
+| 5 | `ESP` | 47104 … +512 MiB | FAT32, mount point of the OS: `EFI/BOOT/BOOTAA64.EFI`, `dtb/` |
 
-Содержимое каталога `esp/` в корне проекта (если есть) копируется в раздел ESP при сборке образа.
+The contents of the `esp/` directory in the project root (if present) is copied into the ESP
+partition when the image is built.
 
-## Структура
+## Project layout
 
 ```
-configs/          пины исходников: <компонент>-source.conf (REPO, BRANCH, COMMIT)
-patches/atf/      патчи TF-A (series + *.patch, patch -p1 из корня дерева)
-patches/edk2/     патчи tianocore/edk2 (то же)
-scripts/          fetch, применение патчей, сборка TF-A и EDK2, образ SD
-tools/            preflight.py — статическая проверка платформы без сборки
+configs/          source pins: <component>-source.conf (REPO, BRANCH, COMMIT)
+patches/atf/      TF-A patches (series + *.patch, patch -p1 from the tree root)
+patches/edk2/     patches for tianocore/edk2 (same)
+scripts/          fetch, patch application, TF-A and EDK2 builds, SD image
+tools/            preflight.py — static check of the platform without a build
 sources/
-  edk2-platforms/  наша платформа EDK2 (в git):
-    Silicon/MediaTek/MT7988/    драйверы (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe), библиотеки SoC
-    Silicon/MediaTek/           общие библиотеки (PlatformBootManagerLib, PlatformHookLib), FDF-правила
-    Platform/BananaPi/BPI-R4/   DSC/FDF платы, HII (ID EEPROM), DeviceTree/ (DTS из ядра Linux)
-  atf/, edk2/      деревья TF-A и EDK2 (создаются make fetch-all, пересоздаются)
-docs/             установка, использование, разработка
-output/           (создаётся при сборке) BL2, FIP, BL33, образы SD, логи
+  edk2-platforms/  our EDK2 platform (tracked in git):
+    Silicon/MediaTek/MT7988/    drivers (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe), SoC libraries
+    Silicon/MediaTek/           shared libraries (PlatformBootManagerLib, PlatformHookLib), FDF rules
+    Platform/BananaPi/BPI-R4/   board DSC/FDF, HII (ID EEPROM), DeviceTree/ (DTS from the Linux kernel)
+  atf/, edk2/      TF-A and EDK2 trees (created by make fetch-all, re-created at will)
+docs/             installation, usage, development
+output/           (created by the build) BL2, FIP, BL33, SD images, logs
 ```
 
-Из `sources/` в git лежит только `edk2-platforms/` — его не удалять (случайно удалённый возвращает
-`git checkout -- sources/edk2-platforms`). `atf/` и `edk2/` — одноразовые: `make fetch-all` скачает заново.
+Only `edk2-platforms/` under `sources/` is tracked in git — do not delete it (an accidentally
+deleted copy is restored by `git checkout -- sources/edk2-platforms`). `atf/` and `edk2/` are
+disposable: `make fetch-all` downloads them again.
 
-## Патчи
+## Patches
 
-| Патч | Зачем |
+| Patch | Why |
 |---|---|
-| `atf/1001-bl33-16mb-size-limit` | BL2 режет BL33 двумя мебибайтами — EDK2 в них не помещается. Лимит поднят до 16 МиБ, буфер распаковки FIP — до 8 МиБ. FIP с BL33 > 2 МиБ грузится только с этим BL2 |
-| `edk2/0001-UiApp-platform-hook` | хук платформы в Front Page UiApp (баннер с данными платы через `FrontPageCustomizeLib`) |
-| `edk2/0002-XhciDxe-MaxESITPayload` | `MaxESITPayload` interrupt-эндпоинтов берётся из дескриптора (нужно для хабов MT7988) |
-| `edk2/0003-UsbBusDxe-power-on-SS-hub-ports` | питание портов SuperSpeed-хаба при перечислении (без него устройства за VL822 не видны) |
-| `edk2/0004-XhciDxe-schedule-interrupt-EP-MediaTek` | планировщик interrupt-эндпоинтов для xHCI MediaTek (параметры из DW5/DW6 контекста, как в `xhci-mtk-sch.c` Linux) — без него interrupt-устройства (хабы, клавиатура) не работают |
+| `atf/1001-bl33-16mb-size-limit` | BL2 limits BL33 to two mebibytes — EDK2 does not fit. The limit is raised to 16 MiB, the FIP decompression buffer to 8 MiB. A FIP with BL33 > 2 MiB only boots with this BL2 |
+| `edk2/0001-UiApp-platform-hook` | platform hook in the UiApp Front Page (banner with board data through `FrontPageCustomizeLib`) |
+| `edk2/0002-XhciDxe-MaxESITPayload` | `MaxESITPayload` of interrupt endpoints taken from the descriptor (needed for hubs on MT7988) |
+| `edk2/0003-UsbBusDxe-power-on-SS-hub-ports` | port power of SuperSpeed hubs at enumeration (without it devices behind the VL822 are not seen) |
+| `edk2/0004-XhciDxe-schedule-interrupt-EP-MediaTek` | interrupt endpoint scheduling for the MediaTek xHCI (parameters in the DW5/DW6 context fields, as in Linux `xhci-mtk-sch.c`) — without it interrupt devices (hubs, keyboards) do not work |
 
-Как добавить или обновить патч — [docs/development.md](docs/development.md).
+How to add or update a patch — [docs/development.md](docs/development.md).
 
-## Лицензия
+## License
 
-BSD-2-Clause-Patent — как у EDK2 и TF-A ([LICENSE](LICENSE)). Файлы, перенесённые из ядра
-Linux (DTS платы), сохраняют свою двойную лицензию `GPL-2.0-only OR MIT`; используется
-вариант MIT. Патчи к EDK2 оформлены для отправки в tianocore (там требуется BSD-2-Clause-Patent).
+BSD-2-Clause-Patent — the same as EDK2 and TF-A ([LICENSE](LICENSE)). Files carried over
+from the Linux kernel (the board DTS) keep their dual license `GPL-2.0-only OR MIT`;
+the MIT option is used. The EDK2 patches are formatted for submission to tianocore
+(which requires BSD-2-Clause-Patent).

@@ -1,18 +1,13 @@
-# sources/ заполняется make fetch-all (версии — в configs/*-source.conf) и полностью
-# пересоздаётся, КРОМЕ sources/edk2-platforms — это наша платформа, она в git.
+# sources/ is filled by make fetch-all (versions in configs/*-source.conf) and is
+# re-created from scratch, EXCEPT sources/edk2-platforms: our platform, tracked in git.
 /sources/*
 !/sources/.keep
 !/sources/edk2-platforms/
 
-# Результаты сборки: BL2/FIP/BL33, образы SD, логи
+# Build results: BL2/FIP/BL33, SD images, logs
 /output/
 
-# Рабочие файлы на машине разработчика: заметки, логи UART, черновики
-/tmp/
-/notes/
-AGENTS.md
-
-# Артефакты ATF/EDK2, попавшие в корень проекта
+# Build artifacts that ended up in the project root
 *.img
 *.fv
 *.Fv
@@ -22,9 +17,7 @@ BL33_AP_UEFI.Fv
 *.rej
 *.orig
 
-# IDE
+# IDE / editor
 *.swp
 *~
-
-# Python
 __pycache__/
