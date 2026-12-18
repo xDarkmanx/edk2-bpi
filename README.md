@@ -46,7 +46,7 @@ BootROM → BL2 (TF-A: инициализация DRAM, чтение FIP с SD)
 |---|---|---|---|
 | TF-A (MediaTek APSOC) | `frank-w/u-boot`, `mtk-atf-2026` | `5ef7f379d5d9` | BL2 + BL31, FIP |
 | EDK2 | `tianocore/edk2`, `master` | `2970e5699ba6` | BL33, BaseTools |
-| Платформа | `edk2-mediatek/` (этот репозиторий) | — | `Silicon/MediaTek/MT7988`, `Platform/BananaPi/BPI-R4` |
+| Платформа EDK2 | `sources/edk2-platforms/` (в этом репозитории, в git) | — | `Silicon/MediaTek/MT7988`, `Platform/BananaPi/BPI-R4` |
 
 Небольшие правки upstream-деревьев лежат патчами в `patches/` и применяются при сборке.
 
@@ -109,14 +109,18 @@ patches/atf/      патчи TF-A (series + *.patch, patch -p1 из корня �
 patches/edk2/     патчи tianocore/edk2 (то же)
 scripts/          fetch, применение патчей, сборка TF-A и EDK2, образ SD
 tools/            preflight.py — статическая проверка платформы без сборки
-edk2-mediatek/    платформа EDK2:
-  Silicon/MediaTek/MT7988/    драйверы (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe), библиотеки SoC
-  Silicon/MediaTek/           общие библиотеки (PlatformBootManagerLib, PlatformHookLib), FDF-правила
-  Platform/BananaPi/BPI-R4/   DSC/FDF платы, HII (ID EEPROM), DeviceTree/ (DTS из ядра Linux)
+sources/
+  edk2-platforms/  наша платформа EDK2 (в git):
+    Silicon/MediaTek/MT7988/    драйверы (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe), библиотеки SoC
+    Silicon/MediaTek/           общие библиотеки (PlatformBootManagerLib, PlatformHookLib), FDF-правила
+    Platform/BananaPi/BPI-R4/   DSC/FDF платы, HII (ID EEPROM), DeviceTree/ (DTS из ядра Linux)
+  atf/, edk2/      деревья TF-A и EDK2 (создаются make fetch-all, пересоздаются)
 docs/             установка, использование, разработка
-sources/          (создаётся make fetch-all) деревья TF-A и EDK2
 output/           (создаётся при сборке) BL2, FIP, BL33, образы SD, логи
 ```
+
+Из `sources/` в git лежит только `edk2-platforms/` — его не удалять (случайно удалённый возвращает
+`git checkout -- sources/edk2-platforms`). `atf/` и `edk2/` — одноразовые: `make fetch-all` скачает заново.
 
 ## Патчи
 

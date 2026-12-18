@@ -17,7 +17,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))            # tools/
 PROJ = os.path.dirname(HERE)                                 # корень проекта
 EDK2 = os.path.join(PROJ, 'sources', 'edk2')                 # tianocore/edk2 на запиненном коммите
-PLATFORM = os.path.join(PROJ, 'edk2-mediatek')               # наша платформа
+PLATFORM = os.path.join(PROJ, 'sources', 'edk2-platforms')    # our platform (tracked in git)
 
 ROOTS = [
     PLATFORM,

@@ -66,7 +66,7 @@ SMP (4 ядра), EFI runtime (перезагрузка/выключение и�
 ### Устройство-дерево и оверлеи
 
 В прошивку встроен DTB платы — `mt7988a-bananapi-bpi-r4.dts` из ядра Linux
-(`edk2-mediatek/Platform/BananaPi/BPI-R4/DeviceTree/`). Перед загрузкой ОС
+(`sources/edk2-platforms/Platform/BananaPi/BPI-R4/DeviceTree/`). Перед загрузкой ОС
 `FdtPlatformDxe` смотрит на файловую систему, с которой грузится образ, и применяет
 (поверх встроенного):
 

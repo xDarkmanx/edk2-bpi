@@ -18,8 +18,9 @@ export SOURCES_DIR="${PROJECT_DIR}/sources"
 export PATCHES_DIR="${PROJECT_DIR}/patches"
 export ATF_SRC_DIR="${SOURCES_DIR}/atf"
 export EDK2_SRC_DIR="${SOURCES_DIR}/edk2"
-# The EDK2 platform is part of the project, it is never cloned
-export EDK2_PLATFORM_DIR="${PROJECT_DIR}/edk2-mediatek"
+# The EDK2 platform is part of the project (tracked in git under sources/),
+# it is never cloned
+export EDK2_PLATFORM_DIR="${SOURCES_DIR}/edk2-platforms"
 
 mkdir -p "${OUTPUT_DIR}"/{atf,edk2,images,logs} "${SOURCES_DIR}"
 

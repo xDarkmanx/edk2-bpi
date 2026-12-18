@@ -142,15 +142,15 @@ check-structure:
 	@printf '%b\n' "$(BLUE)Checking the project structure...$(NC)"
 	@ok=1; \
 	for dir in configs patches/atf patches/edk2 scripts tools docs \
-			edk2-mediatek/Platform/BananaPi/BPI-R4 edk2-mediatek/Silicon/MediaTek/MT7988; do \
+			sources/edk2-platforms/Platform/BananaPi/BPI-R4 sources/edk2-platforms/Silicon/MediaTek/MT7988; do \
 		if [ -d "$$dir" ]; then printf '%b\n' "$(GREEN)ok$(NC)   $$dir"; \
 		else printf '%b\n' "$(RED)FAIL$(NC) $$dir - missing"; ok=0; fi; \
 	done; \
 	for file in Makefile Dockerfile LICENSE README.md scripts/common.sh scripts/fetch.sh \
 			configs/atf-source.conf configs/edk2-source.conf \
 			patches/atf/series patches/edk2/series \
-			edk2-mediatek/Platform/BananaPi/BPI-R4/BPI_R4.dsc \
-			edk2-mediatek/Silicon/MediaTek/MT7988/MT7988.fdf; do \
+			sources/edk2-platforms/Platform/BananaPi/BPI-R4/BPI_R4.dsc \
+			sources/edk2-platforms/Silicon/MediaTek/MT7988/MT7988.fdf; do \
 		if [ -f "$$file" ]; then printf '%b\n' "$(GREEN)ok$(NC)   $$file"; \
 		else printf '%b\n' "$(RED)FAIL$(NC) $$file - missing"; ok=0; fi; \
 	done; \

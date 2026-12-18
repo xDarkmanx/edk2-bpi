@@ -1,6 +1,8 @@
-# Исходники загружаются целиком: make fetch-all (версии — в configs/*-source.conf)
+# sources/ заполняется make fetch-all (версии — в configs/*-source.conf) и полностью
+# пересоздаётся, КРОМЕ sources/edk2-platforms — это наша платформа, она в git.
 /sources/*
 !/sources/.keep
+!/sources/edk2-platforms/
 
 # Результаты сборки: BL2/FIP/BL33, образы SD, логи
 /output/

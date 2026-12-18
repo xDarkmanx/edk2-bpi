@@ -3,13 +3,14 @@
 ## Как собирается прошивка
 
 Проект — «надстройка» над двумя upstream-деревьями. В репозитории лежат только
-платформа EDK2, патчи и скрипты; исходники TF-A и EDK2 скачиваются по фиксированным
+платформа EDK2 (`sources/edk2-platforms/`, по раскладке tianocore edk2-platforms), патчи и скрипты; исходники TF-A и EDK2 скачиваются по фиксированным
 коммитам.
 
 ```
 configs/<comp>-source.conf   REPO, BRANCH, COMMIT — что скачивать
 scripts/fetch.sh             скачивает ровно COMMIT (git init + fetch --depth 1 <sha>)
-sources/atf, sources/edk2    рабочие деревья (не в git проекта)
+sources/atf, sources/edk2    рабочие деревья (не в git проекта, пересоздаются fetch)
+sources/edk2-platforms       наша платформа (в git проекта; единственное в sources/, что нельзя удалять)
 patches/<comp>/series        список патчей, применяются patch -p1 из корня дерева
 scripts/build-atf.sh         TF-A: make PLAT=mt7988 BOOT_DEVICE=sdmmc DRAM_USE_DDR4=1 ... → BL2 + FIP
 scripts/build-edk2.sh        EDK2: BaseTools + build -p Platform/BananaPi/BPI-R4/BPI_R4.dsc → BL33_AP_UEFI.Fv
@@ -25,7 +26,7 @@ device-tree-compiler, u-boot-tools (mkimage), parted/gdisk/dosfstools/mtools и 
 - BL2 (TF-A) читает FIP с SD по смещению раздела `fip`, грузит BL31 в TZRAM и BL33
   по адресу `0x41e00000` (столько же, сколько считает EDK2 своим `PcdFdBaseAddress`).
 - EDK2 собирается как BL33: SEC → PrePi (PrePiLib платформы поднимает UART, память,
-  MMU, готовит HOB) → DXE → BDS. Все драйверы SoC — наши, в `edk2-mediatek/`.
+  MMU, готовит HOB) → DXE → BDS. Все драйверы SoC — наши, в `sources/edk2-platforms/`.
 - FIP собирает TF-A из `BL33=uefi-bl33.Fv` (копия `output/edk2/BL33_AP_UEFI.Fv`).
 
 ## Пины исходников
@@ -102,7 +103,7 @@ ramoops/TZRAM там свободно ~18 МиБ), буфер распаковк
 дерево: например, `FrontPageCustomizeLib` (библиотечный класс из патча 0001) нужна
 `BpiR4FrontPageLib`; на чистом EDK2 сборка не пройдёт.
 
-## Платформа EDK2 (`edk2-mediatek/`)
+## Платформа EDK2 (`sources/edk2-platforms/`)
 
 Раскладка повторяет edk2-platforms: пакеты `Silicon/<вендор>/<SoC>` и `Platform/<плата>`.
 

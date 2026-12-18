@@ -4,7 +4,7 @@ UiApp fills the five banner lines of its front page from SMBIOS in a fixed
 layout: product name on line 1, CPU model and speed on line 2, firmware
 version and memory size on line 3. Lines 4 and 5 are empty unless the
 platform patches UiApp, which is not an option for a platform that lives
-outside the tree (edk2-mediatek for the Banana Pi BPI-R4).
+outside the tree (the Banana Pi BPI-R4 platform).
 
 Add the library class FrontPageCustomizeLib with a NULL instance and call
 it from UiCustomizeFrontPageBanner() for every banner slot after the default

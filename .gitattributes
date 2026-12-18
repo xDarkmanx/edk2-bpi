@@ -1,7 +1,7 @@
 # Как в tianocore/edk2 (* -text): файлы платформы хранятся побайтно, без
 # нормализации переводов строк — часть из них в CRLF, и diff с upstream должен
 # оставаться чистым. Патчи тоже содержат CRLF-строки (файлы EDK2 в CRLF).
-edk2-mediatek/** -text
+sources/edk2-platforms/** -text
 LICENSE -text
 *.patch -text
 
