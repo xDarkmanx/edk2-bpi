@@ -129,6 +129,93 @@ SnfiNandFlush (
   VOID
   );
 
+STATIC
+VOID
+SnfiNandHex (
+  OUT CHAR8        *Line,
+  IN  CONST UINT8  *Data,
+  IN  UINTN        Length
+  );
+
+/**
+ * A page read back differs from the image: show where they differ and what
+ * the flash holds in the end of the page and in its spare area, read raw,
+ * without ECC. The raw page needs a buffer from the pool: boot services only.
+**/
+STATIC
+VOID
+SnfiNandReportMismatch (
+  IN UINTN        Page,
+  IN UINT64       Address,
+  IN CONST UINT8  *Image,
+  IN CONST UINT8  *Read
+  )
+{
+  UINTN   First = mInfo.pagesize;
+  UINTN   Last  = 0;
+  UINTN   Count = 0;
+  UINTN   Index;
+  UINTN   Shown;
+  UINT8   *Raw;
+  UINT8   *Oob;
+  CHAR8   Line[3 * 32 + 1];
+  INTN    Ret;
+
+  for (Index = 0; Index < mInfo.pagesize; Index++) {
+    if (Image[Index] != Read[Index]) {
+      if (First == mInfo.pagesize) {
+        First = Index;
+      }
+
+      Last = Index;
+      Count++;
+    }
+  }
+
+  if (First == mInfo.pagesize) {
+    return;
+  }
+
+  Shown = MIN ((UINTN)32, (UINTN)mInfo.pagesize - First);
+  DEBUG ((
+    DEBUG_ERROR,
+    "SnfiNand: verify: page %u differs at 0x%x..0x%x, %u byte%a\n",
+    (UINT32)Page,
+    (UINT32)First,
+    (UINT32)Last,
+    (UINT32)Count,
+    (Count == 1) ? "" : "s"
+    ));
+  SnfiNandHex (Line, Image + First, Shown);
+  DEBUG ((DEBUG_ERROR, "SnfiNand:   image 0x%03x: %a\n", (UINT32)First, Line));
+  SnfiNandHex (Line, Read + First, Shown);
+  DEBUG ((DEBUG_ERROR, "SnfiNand:   read  0x%03x: %a\n", (UINT32)First, Line));
+  SnfiNandHex (Line, Image + mInfo.pagesize - 32, 32);
+  DEBUG ((DEBUG_ERROR, "SnfiNand:   image tail : %a\n", Line));
+  SnfiNandHex (Line, Read + mInfo.pagesize - 32, 32);
+  DEBUG ((DEBUG_ERROR, "SnfiNand:   read  tail : %a\n", Line));
+
+  if (EfiAtRuntime ()) {
+    return;
+  }
+
+  Raw = AllocatePool (mInfo.pagesize + mInfo.sparesize);
+  if (Raw == NULL) {
+    return;
+  }
+
+  Oob = Raw + mInfo.pagesize;
+  Ret = mtk_snand_read_page (mSnf, Address, Raw, Oob, true);
+  DEBUG ((DEBUG_ERROR, "SnfiNand:   raw page at 0x%lx: %d\n", Address, (INT32)Ret));
+  SnfiNandHex (Line, Raw + mInfo.pagesize - 32, 32);
+  DEBUG ((DEBUG_ERROR, "SnfiNand:   raw data end : %a\n", Line));
+  SnfiNandHex (Line, Oob, 32);
+  DEBUG ((DEBUG_ERROR, "SnfiNand:   raw OOB 0-31 : %a\n", Line));
+  SnfiNandHex (Line, Oob + 32, 32);
+  DEBUG ((DEBUG_ERROR, "SnfiNand:   raw OOB 32-63: %a\n", Line));
+  FreePool (Raw);
+}
+
 
 /**
  * Attributes of the image: readable and writable.
@@ -669,6 +756,11 @@ NvramWriteCopy (
       NvramPageAddress (Target, Page),
       (INT32)Ret
       ));
+    if (Ret == 0) {
+      Offset = (Page - 1) * mInfo.pagesize;
+      SnfiNandReportMismatch (Page, NvramPageAddress (Target, Page), (UINT8 *)mRamBuffer + Offset, mScratchPage);
+    }
+
     return EFI_DEVICE_ERROR;
   }
 
@@ -790,17 +882,18 @@ NvramMapBlocks (
 // Diagnostics
 //
 
-/** Hex dump of 16 bytes into a 33 character line (NUL terminated). **/
+/** Hex dump of up to 32 bytes into a 65 character line (NUL terminated). **/
 STATIC
 VOID
-SnfiNandHex16 (
+SnfiNandHex (
   OUT CHAR8        *Line,
-  IN  CONST UINT8  *Data
+  IN  CONST UINT8  *Data,
+  IN  UINTN        Length
   )
 {
   UINTN  Index;
 
-  for (Index = 0; Index < 16; Index++) {
+  for (Index = 0; (Index < 32) && (Index < Length); Index++) {
     AsciiSPrint (Line + 2 * Index, sizeof ("xx") + 1, "%02x", Data[Index]);
   }
 }
@@ -849,7 +942,7 @@ SnfiNandReportFirstPage (
   SetMem (Page, mInfo.pagesize, 0xFF);
   Ret = mtk_snand_read_page (mSnf, 0, Page, NULL, false);
   if (Ret == 0) {
-    SnfiNandHex16 (Line, Page);
+    SnfiNandHex (Line, Page, 16);
     Blank = SnfiNandAllFF (Page, 16);
     DEBUG ((DEBUG_INFO, "SnfiNand: offset 0: %a%a\n", Line, Blank ? " (blank)" : ""));
     goto Done;
@@ -861,8 +954,8 @@ SnfiNandReportFirstPage (
   SetMem (Page, mInfo.pagesize, 0xFF);
   SetMem (Oob, mInfo.sparesize, 0xFF);
   Ret = mtk_snand_read_page (mSnf, 0, Page, Oob, true);
-  SnfiNandHex16 (Line, Page);
-  SnfiNandHex16 (Line2, Oob);
+  SnfiNandHex (Line, Page, 16);
+  SnfiNandHex (Line2, Oob, 16);
   Blank = SnfiNandAllFF (Page, 16) && SnfiNandAllFF (Oob, 16);
   DEBUG ((
     DEBUG_INFO,

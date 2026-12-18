@@ -105,6 +105,15 @@ STATIC inline bool timer_is_timeout (mtk_snand_time_t start_tick, mtk_snand_time
   return timer_get_ticks () > start_tick + timeout_tick;
 }
 
+STATIC inline VOID mtk_snand_udelay (UINT32 us)
+{
+  mtk_snand_time_t  Start = timer_get_ticks ();
+  mtk_snand_time_t  Ticks = ((UINT64)us * timer_freq ()) / 1000000ULL;
+
+  while (timer_get_ticks () < Start + Ticks) {
+    }
+}
+
 #define readx_poll_timeout(op, addr, val, cond, timeout_us)                      \
   ({                                                                             \
     mtk_snand_time_t  tmo_ = timer_time_to_tick (timeout_us);                    \
@@ -165,9 +174,13 @@ STATIC inline int dma_mem_map (struct mtk_snand_plat_dev *pdev, VOID *vaddr,
                                uintptr_t *dma_addr, size_t size, bool to_device)
 {
   *dma_addr = mtk_snand_dma_phys (vaddr);
-  if (to_device) {
-    WriteBackInvalidateDataCacheRange (vaddr, size);
-  }
+
+  // For a transfer to the device this hands the CPU's data to the DMA. For
+  // a transfer from the device it drops what the previous page left in the
+  // cache (the bit margin swaps and the FDM write dirty lines of the buffer
+  // after every read): written back later, during the DMA, such a line would
+  // overwrite the fresh data in memory. The DMA overwrites the buffer anyway.
+  WriteBackInvalidateDataCacheRange (vaddr, size);
 
   return 0;
 }

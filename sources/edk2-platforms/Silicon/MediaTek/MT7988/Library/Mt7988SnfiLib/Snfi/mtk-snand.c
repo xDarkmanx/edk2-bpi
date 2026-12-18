@@ -145,6 +145,10 @@
 #define SNF_GPRAM_SIZE			0xa0
 
 #define SNFI_POLL_INTERVAL		1000000
+/* How long the NFI is given to finish a read before the CPU takes the
+   page, and the pause that follows in any case (microseconds) */
+#define SNFI_SETTLE_TIMEOUT		1000
+#define SNFI_READ_SETTLE_US		2
 
 static const uint8_t mt7622_spare_sizes[] = { 16, 26, 27, 28 };
 
@@ -763,9 +767,11 @@ static int mtk_snand_check_ecc_result(struct mtk_snand *snf, uint32_t page)
 	return ret ? ret : max_bitflips;
 }
 
+static bool read_settle_reported;
+
 static int mtk_snand_read_cache(struct mtk_snand *snf, uint32_t page, bool raw)
 {
-	uint32_t coladdr, rwbytes, mode, len, val;
+	uint32_t coladdr, rwbytes, mode, len, val, fifo_mask;
 	uintptr_t dma_addr;
 	bool dma_unmapped = false;
 	int ret;
@@ -854,6 +860,36 @@ static int mtk_snand_read_cache(struct mtk_snand *snf, uint32_t page, bool raw)
 			      "Timed out waiting for bus becoming idle\n");
 		goto cleanup;
 	}
+
+	/*
+	 * The page is on the bus, but the last sector may still be on its
+	 * way from the ECC decoder through the FIFOs to the memory: on the
+	 * MT7988 the CPU read the old content of the buffer with both
+	 * checks above passed. The program path waits for the sector
+	 * counter, mtk_nfi_reset() for the FIFOs; do both here, plus a
+	 * pause for whatever is still on its way to the memory. None of
+	 * this is fatal: the indicators were only verified for writes.
+	 */
+	fifo_mask = ((snf->nfi_soc->fifo_size - 1) << FIFO_RD_REMAIN_S) |
+		    ((snf->nfi_soc->fifo_size - 1) << FIFO_WR_REMAIN_S);
+	ret = read32_poll_timeout(snf->nfi_base + NFI_ADDRCNTR, val,
+				  NFI_SEC_CNTR(val) >= snf->ecc_steps,
+				  0, SNFI_SETTLE_TIMEOUT);
+	if (!ret)
+		ret = read16_poll_timeout(snf->nfi_base + NFI_FIFOSTA, val,
+					  !(val & fifo_mask), 0,
+					  SNFI_SETTLE_TIMEOUT);
+
+	if (ret && !read_settle_reported) {
+		read_settle_reported = true;
+		snand_log_nfi(snf->pdev,
+			      "NFI did not settle after a read (ADDRCNTR 0x%x, FIFOSTA 0x%x)\n",
+			      nfi_read32(snf, NFI_ADDRCNTR),
+			      readw(snf->nfi_base + NFI_FIFOSTA));
+	}
+
+	ret = 0;
+	mtk_snand_udelay(SNFI_READ_SETTLE_US);
 
 	/*
 	 * Hand the page over to the CPU before anything is written into the
@@ -1413,8 +1449,18 @@ static int mtk_snand_block_isbad_mtk(struct mtk_snand *snf, uint64_t addr)
 	return snf->buf_cache[0] != 0xff;
 }
 
+static int mtk_snand_block_isbad_once(struct mtk_snand *snf, uint64_t addr)
+{
+	if (snf->nfi_soc->bbm_swap)
+		return mtk_snand_block_isbad_std(snf, addr);
+
+	return mtk_snand_block_isbad_mtk(snf, addr);
+}
+
 int mtk_snand_block_isbad(struct mtk_snand *snf, uint64_t addr)
 {
+	int ret, second, third;
+
 	if (!snf)
 		return -EINVAL;
 
@@ -1423,10 +1469,27 @@ int mtk_snand_block_isbad(struct mtk_snand *snf, uint64_t addr)
 
 	addr &= ~snf->erasesize_mask;
 
-	if (snf->nfi_soc->bbm_swap)
-		return mtk_snand_block_isbad_std(snf, addr);
+	/*
+	 * The marker page is read raw, without ECC, so a single flipped bit
+	 * would turn a good block into a bad one or the other way round.
+	 * Read it twice, and a third time only when the two disagree.
+	 */
+	ret = mtk_snand_block_isbad_once(snf, addr);
+	if (ret < 0)
+		return ret;
 
-	return mtk_snand_block_isbad_mtk(snf, addr);
+	second = mtk_snand_block_isbad_once(snf, addr);
+	if (second < 0)
+		return ret;
+
+	if (ret == second)
+		return ret;
+
+	third = mtk_snand_block_isbad_once(snf, addr);
+	if (third < 0)
+		return ret;
+
+	return (ret == third) ? ret : second;
 }
 
 static int mtk_snand_block_markbad_std(struct mtk_snand *snf, uint64_t addr)
