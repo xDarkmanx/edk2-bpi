@@ -48,7 +48,11 @@ HOST_RUN = bash $(PWD)/scripts
 # host user, otherwise it could not write to the mounted tree.
 UID_GID := $(shell id -u):$(shell id -g)
 USER_OPTS := $(if $(filter 1000,$(shell id -u)),,--user $(UID_GID) -e HOME=/tmp)
-DOCKER_RUN = docker run --rm -v $(PWD):/workspace $(USER_OPTS) $(IMAGE_NAME):$(IMAGE_TAG)
+# Docker options (volume, user) come first, then -e variables, then the image,
+# then the command: everything after the image name is the command.
+IMAGE = $(IMAGE_NAME):$(IMAGE_TAG)
+DOCKER_RUN = docker run --rm -v $(PWD):/workspace $(USER_OPTS)
+MAKE_N = $(MAKE) --no-print-directory -n
 
 help:
 	@printf '%b\n' "$(GREEN)=== BPI-R4 UEFI: TF-A (BL2 + BL31) + EDK2 (BL33) ===$(NC)"
@@ -136,6 +140,14 @@ check-docker:
 		printf '%b\n' "$(RED)FAIL$(NC) Docker is not running or not available to the current user"; \
 		exit 1; \
 	fi
+	@# Everything after the image name is the command: a dry run must never show
+	@# a docker option behind the image (18.12.2026: "-e" was taken for a program).
+	@# The pattern is a regex on purpose: its own text in the dry run must not match it;
+	@# MAKE_N hides the make invocation from the dry run, which would run it.
+	@if $(MAKE_N) uefi-image 2>/dev/null | tr '\n' ' ' | grep -qE '$(IMAGE_NAME):[a-z0-9]+ -'; then \
+		printf '%b\n' "$(RED)FAIL$(NC) a docker option follows the image name in the Makefile" >&2; \
+		exit 1; \
+	fi
 
 check-structure:
 	@printf '%b\n' "$(BLUE)Checking the project structure...$(NC)"
@@ -166,7 +178,7 @@ preflight:
 
 docker-build: check-docker
 	@printf '%b\n' "$(BLUE)Building the Docker image $(IMAGE_NAME):$(IMAGE_TAG)...$(NC)"
-	@docker build -t $(IMAGE_NAME):$(IMAGE_TAG) .
+	@docker build -t $(IMAGE) .
 	@printf '%b\n' "$(GREEN)ok$(NC) Image built"
 
 docker-shell: check-docker
@@ -174,11 +186,11 @@ docker-shell: check-docker
 	@docker run --rm -it $(USER_OPTS) \
 		-v $(PWD):/workspace \
 		-e "WORKSPACE=/workspace" \
-		$(IMAGE_NAME):$(IMAGE_TAG)
+		$(IMAGE)
 
 docker-clean:
 	@printf '%b\n' "$(BLUE)Removing the Docker image $(IMAGE_NAME):$(IMAGE_TAG)...$(NC)"
-	@docker rmi $(IMAGE_NAME):$(IMAGE_TAG) 2>/dev/null || true
+	@docker rmi $(IMAGE) 2>/dev/null || true
 	@printf '%b\n' "$(GREEN)ok$(NC) Done"
 
 # === TF-A: BL2 + BL31 + FIP ===
@@ -186,21 +198,21 @@ docker-clean:
 atf-build: check-docker atf-patches-apply
 	@printf '%b\n' "$(BLUE)Building TF-A: BOOT=$(BOOT) RAM=$(RAM) COMPRESS=$(COMPRESS)$(NC)"
 	@$(DOCKER_RUN) -e BOOT=$(BOOT) -e RAM=$(RAM) -e COMPRESS=$(COMPRESS) \
-		bash /workspace/scripts/build-atf.sh
+		$(IMAGE) bash /workspace/scripts/build-atf.sh
 
 # === EDK2: BL33 ===
 
 edk2-build: check-docker edk2-patches-apply
 	@printf '%b\n' "$(BLUE)Building EDK2: EDK2_BUILD=$(EDK2_BUILD)$(NC)"
 	@$(DOCKER_RUN) -e EDK2_BUILD=$(EDK2_BUILD) \
-		bash /workspace/scripts/build-edk2.sh
+		$(IMAGE) bash /workspace/scripts/build-edk2.sh
 
 # === SD image ===
 
 create-sd-image: check-docker
 	@printf '%b\n' "$(BLUE)SD image: RAM=$(RAM) IMAGE_MB=$(IMAGE_MB) COMPRESS=$(COMPRESS)$(NC)"
 	@$(DOCKER_RUN) -e RAM=$(RAM) -e BOOT=$(BOOT) -e IMAGE_MB=$(IMAGE_MB) -e COMPRESS=$(COMPRESS) \
-		bash /workspace/scripts/create-sd-image.sh
+		$(IMAGE) bash /workspace/scripts/create-sd-image.sh
 
 # Everything at once: EDK2 (BL33) -> TF-A with this BL33 -> SD image.
 #
