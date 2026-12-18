@@ -29,15 +29,18 @@ esac
 check_command git
 load_source_config "${COMP}"
 
+# Only a component whose config names submodules gets them (edk2). The TF-A
+# tree carries submodules on review.trustedfirmware.org that the build never
+# uses - they must not be touched.
 SUBMODULES=""
 ALL_SUBMODULES=0
 if [ "${COMP}" = "edk2" ]; then
     SUBMODULES="${EDK2_SUBMODULES:-}"
-fi
-# "all" or empty: every submodule of the tree; otherwise only the listed paths
-if [ -z "${SUBMODULES}" ] || [ "${SUBMODULES}" = "all" ]; then
-    SUBMODULES=""
-    ALL_SUBMODULES=1
+    # "all" or empty: every submodule of the tree; otherwise only the listed paths
+    if [ -z "${SUBMODULES}" ] || [ "${SUBMODULES}" = "all" ]; then
+        SUBMODULES=""
+        ALL_SUBMODULES=1
+    fi
 fi
 SUBMODULE_OPTS=""
 if [ "${ALL_SUBMODULES}" -eq 0 ]; then
