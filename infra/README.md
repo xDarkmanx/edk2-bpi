@@ -1,5 +1,7 @@
 # infra — APT repository server (and the future HTTP Boot server)
 
+English | [Русская версия](README_ru.md)
+
 A self-hosted [aptly](https://www.aptly.info/) Debian repository with a web panel:
 the place where the Netrix packages (kernel, firmware, `netrix-confd`, `netrix-dp`, …)
 are published and from where boards and installed systems take them. The same web

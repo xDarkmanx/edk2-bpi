@@ -1,5 +1,7 @@
 # edk2-bpi — UEFI firmware for the Banana Pi BPI-R4 (MediaTek MT7988A)
 
+English | [Русская версия](README_ru.md)
+
 EDK2-based UEFI firmware (BL33) for the Banana Pi BPI-R4 single-board computer
 (MediaTek MT7988A, ARM64). TF-A (BL2 + BL31) initialises DRAM and starts EDK2 from the
 FIP on the SD card; EDK2 provides a text UEFI over UART, SD/USB storage, an EBBR device
@@ -88,7 +90,8 @@ Parameters: `RAM=4g|8g` (default 8g), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — verb
 Step by step for a newcomer: [docs/installation.md](docs/installation.md) — write the card
 and the first boot; [docs/usage.md](docs/usage.md) — working with the UEFI, booting an OS,
 DTB and overlays; [docs/development.md](docs/development.md) — how the project is organised,
-patches, changing versions.
+patches, changing versions. Russian versions of the documents: `*_ru.md` next to them
+([README_ru.md](README_ru.md)).
 
 ## SD card layout
 
@@ -118,7 +121,7 @@ sources/
     Silicon/MediaTek/           shared libraries (PlatformBootManagerLib, PlatformHookLib), FDF rules
     Platform/BananaPi/BPI-R4/   board DSC/FDF, HII (ID EEPROM), DeviceTree/ (DTS from the Linux kernel)
   atf/, edk2/      TF-A and EDK2 trees (created by make fetch-all, re-created at will)
-docs/             installation, usage, development
+docs/             installation, usage, development (Russian: *_ru.md)
 output/           (created by the build) BL2, FIP, BL33, SD images, logs
 ```
 

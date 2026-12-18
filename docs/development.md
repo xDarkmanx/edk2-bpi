@@ -1,167 +1,168 @@
-# Устройство проекта и разработка
+# How the project works, and development
 
-## Как собирается прошивка
+English | [Русская версия](development_ru.md)
 
-Проект — «надстройка» над двумя upstream-деревьями. В репозитории лежат только
-платформа EDK2 (`sources/edk2-platforms/`, по раскладке tianocore edk2-platforms), патчи и скрипты; исходники TF-A и EDK2 скачиваются по фиксированным
-коммитам.
+## How the firmware is built
+
+The project is a layer on top of two upstream trees. The repository holds only the
+EDK2 platform (`sources/edk2-platforms/`, laid out like tianocore's edk2-platforms), patches
+and scripts; the TF-A and EDK2 sources are downloaded at fixed commits.
 
 ```
-configs/<comp>-source.conf   REPO, BRANCH, COMMIT — что скачивать
-scripts/fetch.sh             скачивает ровно COMMIT (git init + fetch --depth 1 <sha>)
-sources/atf, sources/edk2    рабочие деревья (не в git проекта, пересоздаются fetch)
-sources/edk2-platforms       наша платформа (в git проекта; единственное в sources/, что нельзя удалять)
-patches/<comp>/series        список патчей, применяются patch -p1 из корня дерева
+configs/<comp>-source.conf   REPO, BRANCH, COMMIT — what to download
+scripts/fetch.sh             fetches exactly COMMIT (git init + fetch --depth 1 <sha>)
+sources/atf, sources/edk2    working trees (not in the project's git, re-created by fetch)
+sources/edk2-platforms       our platform (in the project's git; the only thing under sources/ that must not be deleted)
+patches/<comp>/series        the patch list, applied with patch -p1 from the tree root
 scripts/build-atf.sh         TF-A: make PLAT=mt7988 BOOT_DEVICE=sdmmc DRAM_USE_DDR4=1 ... → BL2 + FIP
 scripts/build-edk2.sh        EDK2: BaseTools + build -p Platform/BananaPi/BPI-R4/BPI_R4.dsc → BL33_AP_UEFI.Fv
-scripts/create-sd-image.sh   GPT-образ с bl2/fip/ESP
+scripts/create-sd-image.sh   GPT image with bl2/fip (the OS partitions are made by the installer)
 ```
 
-Компиляция — в Docker-контейнере (`Dockerfile`: Debian trixie, `gcc-aarch64-linux-gnu`,
-device-tree-compiler, u-boot-tools (mkimage), parted/gdisk/dosfstools/mtools и т. д.),
-чтобы результат не зависел от хоста. Загрузка исходников и патчи работают на хосте.
+Compilation runs in a Docker container (`Dockerfile`: Debian trixie, `gcc-aarch64-linux-gnu`,
+device-tree-compiler, u-boot-tools (mkimage), parted/gdisk, …) so that the result does not
+depend on the host. Fetching the sources and the patches work on the host.
 
-Что от чего зависит:
+What depends on what:
 
-- BL2 (TF-A) читает FIP с SD по смещению раздела `fip`, грузит BL31 в TZRAM и BL33
-  по адресу `0x41e00000` (столько же, сколько считает EDK2 своим `PcdFdBaseAddress`).
-- EDK2 собирается как BL33: SEC → PrePi (PrePiLib платформы поднимает UART, память,
-  MMU, готовит HOB) → DXE → BDS. Все драйверы SoC — наши, в `sources/edk2-platforms/`.
-- FIP собирает TF-A из `BL33=uefi-bl33.Fv` (копия `output/edk2/BL33_AP_UEFI.Fv`).
+- BL2 (TF-A) reads the FIP from the SD at the offset of the `fip` partition, loads BL31 into TZRAM and
+  BL33 at `0x41e00000` (the same value EDK2 considers its `PcdFdBaseAddress`).
+- EDK2 is built as BL33: SEC → PrePi (the platform's PrePiLib brings up UART, memory, MMU, prepares
+  the HOBs) → DXE → BDS. All SoC drivers are ours, in `sources/edk2-platforms/`.
+- The FIP is assembled by TF-A from `BL33=uefi-bl33.Fv` (a copy of `output/edk2/BL33_AP_UEFI.Fv`).
 
-## Пины исходников
+## Source pins
 
-Версии фиксируются в `configs/atf-source.conf` и `configs/edk2-source.conf`. Дерево
-никогда не «едет» за веткой: `make fetch-all` приводит его ровно к `COMMIT`.
+The versions are fixed in `configs/atf-source.conf` and `configs/edk2-source.conf`. A tree never
+follows a branch: `make fetch-all` brings it exactly to `COMMIT`.
 
-Обновить версию:
+To update a version:
 
 ```bash
-# 1. Новый коммит в configs/<comp>-source.conf
-make <comp>-fetch               # дерево переключится
-make <comp>-clean               # снять старые патчи и сборку
-make <comp>-patches-apply       # если патч не лёг — поправить (см. ниже)
-make uefi-image                 # проверить на плате
+# 1. The new commit in configs/<comp>-source.conf
+make <comp>-fetch               # the tree switches
+make <comp>-clean               # drop the old patches and the build
+make <comp>-patches-apply       # a patch does not apply — fix it (see below)
+make uefi-image                 # verify on the board
 ```
 
-TF-A берётся из дерева Frank Wunderlich (`frank-w/u-boot`, ветки `mtk-atf-*`):
-upstream TF-A плюс платформенные патчи MediaTek APSOC (BL2 с DRAM, драйверы загрузки).
-Сборка не использует его `build.sh`, а вызывает `make` с явными флагами:
+TF-A comes from Frank Wunderlich's tree (`frank-w/u-boot`, branches `mtk-atf-*`):
+upstream TF-A plus the MediaTek APSOC platform patches (BL2 with DRAM, boot drivers).
+The build does not use its `build.sh`, it calls `make` with explicit flags:
 
-| Флаг | Значение |
+| Flag | Meaning |
 |---|---|
-| `PLAT=mt7988` | SoC |
-| `BOOT_DEVICE=sdmmc` | где BL2 ищет FIP (также `spim-nand`, `emmc`, `nor` — в проекте не отлаживались) |
-| `DRAM_USE_DDR4=1` | плата с DDR4 (не DDR3) |
-| `DRAM_USE_COMB=1` | комбинированный модуль DRAM (сам определяет чипы, вместо раздельных модулей по размерам) |
-| `DDR4_4BG_MODE=1` | 8 GiB (4-bank-group чипы); `RAM=4g` убирает флаг |
-| `USE_MKIMAGE=1`, `MKIMAGE=/usr/bin/mkimage` | BL2 в формате, который принимает BootROM |
-| `BUILD_STRING=…` | строка после версии в `NOTICE: BL2: v2.14.0(release):…` |
+| `PLAT=mt7988` | the SoC |
+| `BOOT_DEVICE=sdmmc` | where BL2 looks for the FIP (also `spim-nand`, `emmc`, `nor` — not debugged in this project) |
+| `DRAM_USE_DDR4=1` | a board with DDR4 (not DDR3) |
+| `DRAM_USE_COMB=1` | combined DRAM module (detects the chips itself, instead of separate modules per size) |
+| `DDR4_4BG_MODE=1` | 8 GiB (4-bank-group chips); `RAM=4g` removes the flag |
+| `USE_MKIMAGE=1`, `MKIMAGE=/usr/bin/mkimage` | BL2 in the format the BootROM accepts |
+| `BUILD_STRING=…` | the string after the version in `NOTICE: BL2: v2.14.0(release):…` |
 
-## Патчи
+## Patches
 
-Патч — обычный `git diff` (или `diff -u`) относительно чистого дерева на запиненном
-коммите. Файлы лежат в `patches/<comp>/`, порядок и состав задаёт `series`
-(по одному имени файла на строку, `#` — комментарий). Применение идемпотентно:
-`make <comp>-patches-apply` можно запускать повторно, уже применённые патчи пропускаются.
+A patch is a plain `git diff` (or `diff -u`) against the clean tree at the pinned commit.
+The files live in `patches/<comp>/`, the order and the set come from `series`
+(one file name per line, `#` is a comment). Application is idempotent:
+`make <comp>-patches-apply` can be run again, already applied patches are skipped.
 
-### Сделать новый патч
+### Making a new patch
 
 ```bash
-make atf-clean                         # чистое дерево на COMMMIT (то же для edk2)
-make atf-patches-apply                 # applied: всё, что уже в series
-cd sources/atf && <правки> && git diff > ../../patches/atf/1002-краткое-имя.patch
+make atf-clean                         # clean tree at COMMIT (the same for edk2)
+make atf-patches-apply                 # applied: everything already in series
+cd sources/atf && <edit> && git diff > ../../patches/atf/1002-short-name.patch
 ```
 
-Затем добавить имя файла в `patches/atf/series` и проверить с чистого дерева:
+Then add the file name to `patches/atf/series` and verify from a clean tree:
 
 ```bash
 make atf-patches-apply-safe && make atf-info
 ```
 
-Требования к патчу:
+Patch requirements:
 
-- Заголовок в стиле git: `Subject: [PATCH 1/1] <пакет>: <что сделано>` и текст
-  **почему** (что наблюдается на плате без патча), затем `Signed-off-by: Имя <email>`.
-  Патчи EDK2 оформлены так, чтобы их можно было отправить в tianocore как есть.
-- Один патч — одна логическая правка; нумерация `NNNN-<пакет>-<суть>.patch`.
-- Правки в EDK2: файлы upstream в CRLF. Добавляемые строки (`+`) должны оставаться
-  CRLF — `git diff` изнутри дерева сохраняет байты как есть; не «нормализуйте» патч
-  редактором. После правки патча руками проверяйте число строк в заголовках хуков
-  (`@@ -a,b +c,d @@`) — `patch` не применит хук, если счётчик не совпадает.
+- A git-style header: `Subject: [PATCH 1/1] <package>: <what was done>` and the text of
+  **why** (what is observed on the board without the patch), then `Signed-off-by: Name <email>`.
+  The EDK2 patches are formatted so that they can be sent to tianocore as is.
+- One patch — one logical change; numbering `NNNN-<package>-<point>.patch`.
+- Changes to EDK2: upstream files are CRLF. Added lines (`+`) must stay CRLF — `git diff` from
+  inside the tree keeps the bytes as they are; do not "normalise" the patch with an editor.
+  After editing a patch by hand check the line counts in the hunk headers (`@@ -a,b +c,d @@`) —
+  `patch` refuses a hunk when the counts do not match.
 
-### Что сейчас в патчах
+### What is in the patches now
 
-`patches/atf/1001-bl33-16mb-size-limit.patch` — BL2 ограничивает BL33 двумя мебибайтами
-(`image_max_size = 0x200000`), EDK2 туда не помещается. Лимит поднят до 16 МиБ (до
-ramoops/TZRAM там свободно ~18 МиБ), буфер распаковки FIP — с 4 до 8 МиБ (до буфера
-блочного ввода-вывода `0x41000000`, больше нельзя). FIP с BL33 > 2 МиБ грузится только
-этим BL2. Числа (`0x41e00000`, `0x40800000`, `0x41000000`) — из
-`plat/mediatek/apsoc_common/bl2/bl2_plat_setup.*` дерева TF-A.
+`patches/atf/1001-bl33-16mb-size-limit.patch` — BL2 limits BL33 to two mebibytes
+(`image_max_size = 0x200000`), EDK2 does not fit. The limit is raised to 16 MiB (about 18 MiB is
+free there up to ramoops/TZRAM), the FIP decompression buffer — from 4 to 8 MiB (up to the block I/O
+buffer `0x41000000`, more is impossible). A FIP with BL33 > 2 MiB boots only with this BL2. The
+numbers (`0x41e00000`, `0x40800000`, `0x41000000`) come from
+`plat/mediatek/apsoc_common/bl2/bl2_plat_setup.*` of the TF-A tree.
 
-`patches/edk2/` — перечислены в README. Платформа при этом рассчитана на пропатченное
-дерево: например, `FrontPageCustomizeLib` (библиотечный класс из патча 0001) нужна
-`BpiR4FrontPageLib`; на чистом EDK2 сборка не пройдёт.
+`patches/edk2/` — listed in the README. The platform counts on the patched tree: for example,
+`FrontPageCustomizeLib` (a library class from patch 0001) is needed by `BpiR4FrontPageLib`;
+the build does not pass on a clean EDK2.
 
-## Платформа EDK2 (`sources/edk2-platforms/`)
+## The EDK2 platform (`sources/edk2-platforms/`)
 
-Раскладка повторяет edk2-platforms: пакеты `Silicon/<вендор>/<SoC>` и `Platform/<плата>`.
+The layout repeats edk2-platforms: packages `Silicon/<vendor>/<SoC>` and `Platform/<board>`.
 
-| Каталог | Содержимое |
+| Directory | Contents |
 |---|---|
-| `Silicon/MediaTek/MT7988/MT7988.dec` | PCD SoC: адреса блоков, частоты, `PcdDeviceTreeName` |
-| `Silicon/MediaTek/MT7988/Library/` | `PlatformLib` (PrePi: память, UART, MMU), `MemoryInitPeiLib`, `ResetSystemLib` (PSCI), `Mt7988I2cLib`, `Mt7988GpioLib`, `TlvEepromLib` |
-| `Silicon/MediaTek/MT7988/Drivers/` | `MsdcDxe` (SD), `Mt7988UsbDxe` (xHCI), `FdtPlatformDxe` (DTB и оверлеи) |
-| `Silicon/MediaTek/MT7988/MT7988.fdf` | состав FV: DXE FV, компактный FV, apriori |
-| `Silicon/MediaTek/MediaTek.dsc.inc` | общая часть DSC: библиотеки, PCD, модули ядра (MdeModulePkg) |
-| `Silicon/MediaTek/Library/` | `PlatformBootManagerLib` (клавиши, баннер, порядок загрузки), `PlatformHookLib` |
-| `Platform/BananaPi/BPI-R4/BPI_R4.dsc` | DSC платы: подключает `MediaTek.dsc.inc`, библиотеки платы, `FvMainModules` |
-| `Platform/BananaPi/BPI-R4/Library/` | `BpiR4FrontPageLib` (баннер Front Page из SMBIOS/EEPROM) |
-| `Platform/BananaPi/BPI-R4/Drivers/` | `BpiR4Dxe` (ID EEPROM по I2C, SMBIOS, протокол board id), `BpiR4HiiDxe` (форма «ID EEPROM») |
-| `Platform/BananaPi/BPI-R4/DeviceTree/` | DTS платы из ядра Linux + заголовки dt-bindings; собирается EDK2 DTC в DTB и попадает в FV |
+| `Silicon/MediaTek/MT7988/MT7988.dec` | SoC PCDs: block addresses, clocks, `PcdDeviceTreeName` |
+| `Silicon/MediaTek/MT7988/Library/` | `PlatformLib` (PrePi: memory, UART, MMU), `MemoryInitPeiLib`, `ResetSystemLib` (PSCI), `Mt7988I2cLib`, `Mt7988GpioLib`, `TlvEepromLib` |
+| `Silicon/MediaTek/MT7988/Drivers/` | `MsdcDxe` (SD), `Mt7988UsbDxe` (xHCI), `FdtPlatformDxe` (DTB and overlays) |
+| `Silicon/MediaTek/MT7988/MT7988.fdf` | composition of the FVs: DXE FV, compact FV, apriori |
+| `Silicon/MediaTek/MediaTek.dsc.inc` | the shared part of the DSC: libraries, PCDs, core modules (MdeModulePkg) |
+| `Silicon/MediaTek/Library/` | `PlatformBootManagerLib` (keys, banner, boot order), `PlatformHookLib` |
+| `Platform/BananaPi/BPI-R4/BPI_R4.dsc` | the board DSC: includes `MediaTek.dsc.inc`, board libraries, `FvMainModules` |
+| `Platform/BananaPi/BPI-R4/Library/` | `BpiR4FrontPageLib` (Front Page banner from SMBIOS/EEPROM) |
+| `Platform/BananaPi/BPI-R4/Drivers/` | `BpiR4Dxe` (ID EEPROM over I2C, SMBIOS, board id protocol), `BpiR4HiiDxe` (the "ID EEPROM" form) |
+| `Platform/BananaPi/BPI-R4/DeviceTree/` | board DTS from the Linux kernel + dt-bindings headers; compiled by the EDK2 DTC into a DTB that goes into the FV |
 
-Правила кода:
+Code rules:
 
-- комментарии и идентификаторы — на английском; стиль EDK2 (отступ 2, `IN/OUT/OPTIONAL`,
-  имя функции на отдельной строке); каждый файл с `/** @file … */`, `Copyright` и
+- comments and identifiers in English; EDK2 style (indent 2, `IN/OUT/OPTIONAL`, the function
+  name on its own line); every file with `/** @file … */`, `Copyright` and
   `SPDX-License-Identifier: BSD-2-Clause-Patent`;
-- TF-A-стиль макросов `BIT(n)`, `U(x)`, `GENMASK` в EDK2 не существует — используйте
-  `BITn`, `SIZE_…`, `BASE_…`;
-- EFI-протоколы: `UsbIo->UsbControlTransfer(This, Request, Direction, Timeout, Data,
-  DataLength /*по значению*/, &Status)` — семь аргументов;
-- PCD типа `VOID*` с GUID — 16 байт в памяти (Data1–Data3 в LE), не struct-инициализатор;
-- VFR: `<Uefi/UefiMultiPhase.h>` вместо `<Uefi.h>`; `class` — ключевые слова VfrCompile
-  (`DISK_DEVICE`, `NON_DEVICE`…), а не `EFI_*_CLASS`; результат VFR — `<имя>.c` с массивом
-  `<имя>Bin[]`, для него нужен `extern UINT8 <имя>Bin[];`.
+- the TF-A style macros `BIT(n)`, `U(x)`, `GENMASK` do not exist in EDK2 — use `BITn`, `SIZE_…`, `BASE_…`;
+- EFI protocols: `UsbIo->UsbControlTransfer(This, Request, Direction, Timeout, Data,
+  DataLength /*by value*/, &Status)` — seven arguments;
+- a `VOID*` PCD holding a GUID is 16 bytes in memory (Data1–Data3 in LE), not a struct initialiser;
+- VFR: `<Uefi/UefiMultiPhase.h>` instead of `<Uefi.h>`; `class` takes VfrCompile keywords
+  (`DISK_DEVICE`, `NON_DEVICE`…), not `EFI_*_CLASS`; the VFR output is `<name>.c` with the array
+  `<name>Bin[]`, which needs `extern UINT8 <name>Bin[];`.
 
-### Статическая проверка без сборки
+### Static check without a build
 
 ```bash
-make edk2-fetch && make edk2-patches-apply    # один раз
+make edk2-fetch && make edk2-patches-apply    # once
 make preflight
 ```
 
-`tools/preflight.py` обходит DSC/FDF платформы и проверяет: разрешаются ли библиотечные
-классы и INF, объявлены ли PCD/GUID/протоколы в пакетах модуля, все ли компоненты DSC
-попали в FV, нет ли TF-A-макросов, вызовов необъявленных функций, неиспользуемых
-переменных, типичных ошибок VFR и точки входа. Ожидаемый результат — `problems: 0`.
-Проверка написана по ошибкам, которые до этого находились только на плате, и экономит
-цикл «сборка → прошивка → UART».
+`tools/preflight.py` walks the platform DSC/FDF and checks: whether the library classes and INFs
+resolve, whether the PCDs/GUIDs/protocols are declared in the module's packages, whether every DSC
+component got into an FV, and for TF-A macros, calls to undeclared functions, unused variables,
+typical VFR mistakes and entry points. The expected result is `problems: 0`.
+The check was written from mistakes that previously surfaced only on the board, and saves the
+"build → flash → UART" cycle.
 
-## Отладка на плате
+## Debugging on the board
 
-- Собирайте `EDK2_BUILD=DEBUG`: в UART идёт журнал SEC/DXE (`DEBUG ((DEBUG_INFO, …))`).
-  `RELEASE` — молчит, только Front Page.
-- Лог пишите в файл с самого старта — так проще искать, где остановились:
+- Build `EDK2_BUILD=DEBUG`: the SEC/DXE log goes to UART (`DEBUG ((DEBUG_INFO, …))`).
+  `RELEASE` — silent, Front Page only.
+- Log to a file from the very start — it is easier to find where it stopped:
   `stty -F /dev/ttyACM0 115200 raw -echo; cat /dev/ttyACM0 | tee serial.log &`.
-- Если после `BL31: …` тишина — EDK2 упал до инициализации UART (PrePi) или BL2 не
-  загрузил BL33 (неверный размер/адрес FIP). `dmem` в Shell, `devtree`, `dh -p …`.
-- Смотреть, что видит Linux на том же железе, удобно с ядром netrix по SSH:
-  топология USB (`lsusb -t`), DTS (`/proc/device-tree`), регистры (`devmem`).
+- Silence after `BL31: …` — EDK2 fell before the UART was initialised (PrePi), or BL2 did not load
+  BL33 (wrong FIP size/address). `dmem` in the Shell, `devtree`, `dh -p …`.
+- To see what Linux sees on the same hardware, the netrix kernel over SSH is handy:
+  USB topology (`lsusb -t`), DTS (`/proc/device-tree`), registers (`devmem`).
 
-## Лицензия и вклад
+## License and contributions
 
-Код проекта — BSD-2-Clause-Patent (как EDK2/TF-A). Новые файлы — с этим SPDX.
-Перенесённое из ядра Linux (DTS) остаётся под `GPL-2.0-only OR MIT`, используется MIT.
-Из Linux/U-Boot (GPL) в платформу переносится только знание регистров и алгоритмов,
-свой текст; дословный перенос кода делал бы файл GPL.
+The project code is BSD-2-Clause-Patent (like EDK2/TF-A). New files — with this SPDX.
+What is carried over from the Linux kernel (the DTS) stays under `GPL-2.0-only OR MIT`, MIT is used.
+From Linux/U-Boot (GPL) only the knowledge of registers and algorithms is carried into the
+platform, in our own words; a verbatim transfer of code would make the file GPL.

@@ -1,112 +1,113 @@
-# Использование UEFI на Banana Pi BPI-R4
+# Using the UEFI on the Banana Pi BPI-R4
 
-## Консоль и клавиши
+English | [Русская версия](usage_ru.md)
 
-Всё управление — по UART (USB-C, 115200 8n1), текстовый интерфейс.
+## Console and keys
 
-| Момент | Клавиша | Действие |
+Everything is controlled over UART (USB-C, 115200 8n1), text interface.
+
+| Moment | Key | Action |
 |---|---|---|
-| Front Page, строка `Setup (ESC/F2)   Shell (F1)   Continue (Enter)` | `Esc` или `F2` | Boot Manager / Setup (UiApp) |
-| то же | `F1` | UEFI Shell |
-| то же | `Enter` | сразу продолжить загрузку по BootOrder |
-| то же | ничего | через 5 секунд — авто-загрузка |
-| в меню | стрелки, `Enter`, `Esc` | навигация; `Esc` — назад / выход; в Shell — `exit` |
+| Front Page, line `Setup (ESC/F2)   Shell (F1)   Continue (Enter)` | `Esc` or `F2` | Boot Manager / Setup (UiApp) |
+| same | `F1` | UEFI Shell |
+| same | `Enter` | continue booting by BootOrder right away |
+| same | nothing | after 5 seconds — auto boot |
+| in the menus | arrows, `Enter`, `Esc` | navigation; `Esc` — back / exit; in the Shell — `exit` |
 
-Терминал: любой эмулятор VT100+. В picocom функциональные клавиши работают из коробки;
-при отправке из скрипта: F1 = `ESC O P`, F2 = `ESC O Q`, стрелка вниз = `ESC [ B`, вверх = `ESC [ A`.
+Terminal: any VT100+ emulator. In picocom the function keys work out of the box;
+when sending from a script: F1 = `ESC O P`, F2 = `ESC O Q`, arrow down = `ESC [ B`, up = `ESC [ A`.
 
-Front Page показывает баннер платы: название продукта, производитель, CPU и частоту,
-версию прошивки, объём памяти — из SMBIOS-таблиц, которые прошивка строит по данным
-ID EEPROM.
+The Front Page shows a board banner: product name, manufacturer, CPU and speed,
+firmware version, memory size — from the SMBIOS tables the firmware builds from the
+ID EEPROM data.
 
 ## Setup (UiApp)
 
-`Esc`/`F2` → меню:
+`Esc`/`F2` → the menu:
 
-- **Continue** — продолжить загрузку; **Boot Manager** — список вариантов загрузки;
-- **Device Manager** → **ID EEPROM** — данные платы в ID EEPROM (ONIE TlvInfo):
+- **Continue** — continue booting; **Boot Manager** — the list of boot options;
+- **Device Manager** → **ID EEPROM** — the board data in the ID EEPROM (ONIE TlvInfo):
   Product Name, Part Number, Serial Number, Manufacturer, Vendor, Country Code,
-  Base MAC, количество MAC-адресов. Изменяемые поля записываются в EEPROM при сохранении
-  (в Setup: `F10` — сохранить, `Y` — подтвердить). Поля со значением «not editable»
-  только читаются (Platform Name, число MAC-адресов);
-- **Boot Maintenance Manager** — порядок загрузки, задержка, консоль.
+  Base MAC, number of MAC addresses. The editable fields are written to the EEPROM when the
+  changes are saved (in Setup: `F10` — save, `Y` — confirm). The fields marked "not editable"
+  are read-only (Platform Name, number of MAC addresses);
+- **Boot Maintenance Manager** — boot order, timeout, console.
 
-Внимание: **переменные UEFI пока не сохраняются между перезагрузками** (нет
-энергонезависимого хранилища — они живут в RAM). Настройки, BootOrder и записи `Boot####`
-сбрасываются при каждом включении. Загрузка ОС поэтому идёт по стандартному
-removable-пути, без записи переменных.
+Attention: **UEFI variables do not survive a reboot yet** (there is no non-volatile
+storage — they live in RAM). Settings, BootOrder and `Boot####` entries are reset on every
+power cycle. The OS therefore boots through the standard removable path, without variables.
 
-## Загрузка операционной системы
+## Booting an operating system
 
-Прошивка перебирает все файловые системы FAT (SD, USB) и на каждой ищет
-`\EFI\BOOT\BOOTAA64.EFI` — запись об этом появляется в Boot Manager как
-«UEFI Misc Device» / «UEFI USB Device». Образ прошивки ESP не создаёт — это делает установщик
-(или вы сами: раздел с кодом EF00, FAT32). GRUB или другой EFI-загрузчик достаточно
-положить по этому пути:
+The firmware goes through all FAT file systems (SD, USB) and looks for
+`\EFI\BOOT\BOOTAA64.EFI` on each — an entry for it appears in the Boot Manager as
+"UEFI Misc Device" / "UEFI USB Device". The firmware image does not create an ESP — the installer
+does (or you yourself: a partition with type EF00, FAT32). GRUB or another EFI loader just has
+to be put at this path:
 
 ```
 ESP
 └── EFI
     └── BOOT
-        └── BOOTAA64.EFI        ← GRUB (пакет grub-efi-arm64) или ядро с EFI stub
+        └── BOOTAA64.EFI        ← GRUB (package grub-efi-arm64) or a kernel with the EFI stub
 ```
 
-GRUB ставится штатно: `grub-install --removable --target=aarch64-efi --efi-directory=/boot/efi`,
-конфигурация — `/boot/efi/EFI/BOOT/grub.cfg` (без `update-grub`, который пишет
-`Boot####` в NVRAM — они всё равно не сохранятся).
+GRUB is installed the usual way: `grub-install --removable --target=aarch64-efi --efi-directory=/boot/efi`,
+the configuration is `/boot/efi/EFI/BOOT/grub.cfg` (without `update-grub`, which writes
+`Boot####` into the NVRAM — they would not survive anyway).
 
-**Ядро должно содержать драйверы MT7988** (`COMMON_CLK_MT7988`, `PINCTRL_MT7988`,
-`MTK_ETH`, `MTK_SDIO/MTK_MMC`, `MTK_XHCI` …). В штатном ядре Debian их нет — ядро
-загрузится по EFI, увидит DTB и 4 CPU, но «замолчит» без консоли и дисков.
-Проверенный вариант — ядро netrix (6.12.x) для этой платы.
+**The kernel must contain the MT7988 drivers** (`COMMON_CLK_MT7988`, `PINCTRL_MT7988`,
+`MTK_ETH`, `MTK_SDIO/MTK_MMC`, `MTK_XHCI` …). The stock Debian kernel has none — the kernel
+boots over EFI, sees the DTB and 4 CPUs, but "falls silent" without a console and disks.
+The verified option is the netrix kernel (6.12.x) for this board.
 
-Прошивка отдаёт ОС устройство-дерево по EBBR (configuration table `gFdtTableGuid`):
-в логе ядра `EFI stub: Using DTB from configuration table`, `Machine model: Banana Pi BPI-R4`.
-SMP (4 ядра), EFI runtime (перезагрузка/выключение из ОС), SMBIOS работают.
+The firmware hands the device tree to the OS through EBBR (configuration table `gFdtTableGuid`):
+in the kernel log `EFI stub: Using DTB from configuration table`, `Machine model: Banana Pi BPI-R4`.
+SMP (4 cores), EFI runtime (reboot/shutdown from the OS), SMBIOS work.
 
-### Устройство-дерево и оверлеи
+### Device tree and overlays
 
-В прошивку встроен DTB платы — `mt7988a-bananapi-bpi-r4.dts` из ядра Linux
-(`sources/edk2-platforms/Platform/BananaPi/BPI-R4/DeviceTree/`). Перед загрузкой ОС
-`FdtPlatformDxe` смотрит на файловую систему, с которой грузится образ, и применяет
-(поверх встроенного):
+The board DTB is built into the firmware — `mt7988a-bananapi-bpi-r4.dts` from the Linux kernel
+(`sources/edk2-platforms/Platform/BananaPi/BPI-R4/DeviceTree/`). Before booting the OS
+`FdtPlatformDxe` looks at the file system the image is loaded from and applies
+(on top of the built-in one):
 
-| Путь на ESP/USB (относительно корня ФС) | Что делает |
+| Path on the ESP/USB (relative to the file system root) | What it does |
 |---|---|
-| `dtb\mt7988a-bananapi-bpi-r4.dtb` | заменяет встроенный DTB целиком |
-| `dtb\overlays\*.dtbo` | применяет оверлеи в порядке имён файлов |
-| `dtb\overlays\mt7988a-bananapi-bpi-r4\*.dtbo` | оверлеи конкретной платы, после общих |
+| `dtb\mt7988a-bananapi-bpi-r4.dtb` | replaces the built-in DTB completely |
+| `dtb\overlays\*.dtbo` | applies the overlays in file name order |
+| `dtb\overlays\mt7988a-bananapi-bpi-r4\*.dtbo` | board-specific overlays, after the common ones |
 
-Проверить, какой DTB уйдёт ОС, и посмотреть его можно в Shell: `devtree` (список
+To check which DTB the OS will get and to look at it, use the Shell: `devtree` (list of
 configuration tables), `dh -p SimpleFileSystem`, `map -r`.
 
 ## UEFI Shell
 
-`F1` на Front Page. Полезное:
+`F1` on the Front Page. Useful commands:
 
-| Команда | Что делает |
+| Command | What it does |
 |---|---|
-| `map -r` | показать разделы/диски (`FS0:`, `FS1:` …, `BLK2` и т. п.) |
-| `FS0:` | перейти на раздел; `ls`, `cd`, `type файл` — обычные файловые операции |
-| `dh -p UsbIo` | перечислить USB-устройства (модем, кардридер, хаб) |
-| `devtree` | показать DTB из configuration table |
-| `dmem <адрес> [размер]` | дамп памяти; `mm <адрес> <значение> -w 4` — запись (осторожно!) |
-| `reset` / `reset -s` | перезагрузка / выключение через PSCI (проверка ResetSystem) |
-| `exit` | назад в меню |
+| `map -r` | show partitions/disks (`FS0:`, `FS1:` …, `BLK2` etc.) |
+| `FS0:` | switch to a partition; `ls`, `cd`, `type file` — the usual file operations |
+| `dh -p UsbIo` | list the USB devices (modem, card reader, hub) |
+| `devtree` | show the DTB from the configuration table |
+| `dmem <address> [size]` | memory dump; `mm <address> <value> -w 4` — write (careful!) |
+| `reset` / `reset -s` | reboot / shutdown through PSCI (a check of ResetSystem) |
+| `exit` | back to the menu |
 
-## Что работает на плате (для быстрой проверки)
+## What works on the board (for a quick check)
 
-- SD-карта: `map -r` показывает разделы, `FS0:` открывается, с SD грузится `BOOTAA64.EFI`;
-- USB: встроенный хаб VL822 — модем Quectel RM520N (M.2 B-key), кардридер, hotplug
-  (вставьте карту — появится новый `FSx:`), загрузка с USB-флэки;
-- EEPROM: Device Manager → ID EEPROM — поля читаются и сохраняются;
-- DTB: `devtree` показывает таблицу; ОС стартует с 4 CPU;
-- сброс/выключение: `reset`, `reset -s`, `reboot` из ОС.
+- SD card: `map -r` shows the partitions, `FS0:` opens, `BOOTAA64.EFI` boots from SD;
+- USB: the on-board VL822 hub — Quectel RM520N modem (M.2 B-key), card reader, hotplug
+  (insert a card — a new `FSx:` appears), boot from a USB stick;
+- EEPROM: Device Manager → ID EEPROM — the fields are read and saved;
+- DTB: `devtree` shows the table; the OS starts with 4 CPUs;
+- reset/shutdown: `reset`, `reset -s`, `reboot` from the OS.
 
-## Ограничения текущей версии
+## Limitations of the current version
 
-- переменные UEFI не сохраняются (см. выше);
-- eMMC не работает: шина MSDC0 на плате переключается выводами между SD-слотом и eMMC,
-  по умолчанию выбран слот SD;
-- нет сети (PXE/HTTP Boot), NVMe/PCIe, SPI NAND;
-- только текстовая консоль (UART).
+- UEFI variables are not stored (see above);
+- eMMC does not work: the MSDC0 bus on the board is switched by pins between the SD slot and eMMC,
+  the SD slot is selected by default;
+- no network (PXE/HTTP Boot), NVMe/PCIe, SPI NAND;
+- text console only (UART).

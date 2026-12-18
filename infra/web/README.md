@@ -1,5 +1,7 @@
 # infra — web panel
 
+English | [Русская версия](README_ru.md)
+
 Angular front end of the aptly panel (see `../README.md`): repositories,
 uploads, snapshots, publishing, signing keys, users and tokens, audit log.
 It talks to the `aptly-gw` gateway through `/api/*`.
