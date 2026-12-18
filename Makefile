@@ -32,14 +32,13 @@ IMAGE_TAG  := latest
 # BOOT        - boot device of BL2: sdmmc (verified) | spim-nand | emmc | nor
 # COMPRESS    - 1 = xz-compress BL31/BL33 inside the FIP
 # EDK2_BUILD  - DEBUG (log on UART) | RELEASE
-# ESP_MB      - ESP partition size in the SD image, MiB
-# IMAGE_MB    - SD image size, MiB (auto = ESP_MB + 24)
+# IMAGE_MB    - SD image size, MiB (24; the image carries the firmware only,
+#               the OS partitions are created on the card afterwards)
 RAM        ?= 8g
 BOOT       ?= sdmmc
 COMPRESS   ?= 0
 EDK2_BUILD ?= DEBUG
-ESP_MB     ?= 512
-IMAGE_MB   ?= auto
+IMAGE_MB   ?= 24
 
 # On the host (fetch, patches, info)
 HOST_RUN = bash $(PWD)/scripts
@@ -64,7 +63,7 @@ help:
 	@printf '%b\n' "  $(YELLOW)make uefi-image$(NC)              - everything: EDK2 -> BL2 + FIP -> SD image (output/images/)"
 	@printf '%b\n' "  $(YELLOW)make edk2-build$(NC)              - EDK2 -> output/edk2/BL33_AP_UEFI.Fv (EDK2_BUILD=RELEASE for no debug)"
 	@printf '%b\n' "  $(YELLOW)make atf-build$(NC)               - BL2 + FIP -> output/atf/ (BOOT= RAM= COMPRESS=1)"
-	@printf '%b\n' "  $(YELLOW)make create-sd-image$(NC)         - SD image from ready bl2/fip (RAM= ESP_MB= IMAGE_MB= COMPRESS=1)"
+	@printf '%b\n' "  $(YELLOW)make create-sd-image$(NC)         - SD image from ready bl2/fip (RAM= IMAGE_MB= COMPRESS=1)"
 	@echo ""
 	@printf '%b\n' "$(BLUE)--- Patches (patches/<component>/series) ---$(NC)"
 	@printf '%b\n' "  $(YELLOW)make atf-patches-list$(NC) / $(YELLOW)make edk2-patches-list$(NC)"
@@ -78,7 +77,7 @@ help:
 	@printf '%b\n' "  $(YELLOW)make docker-shell$(NC)            - shell in the build container"
 	@printf '%b\n' "  $(YELLOW)make docker-clean$(NC)            - remove the Docker image"
 	@echo ""
-	@printf '%b\n' "$(BLUE)Parameters: RAM=$(RAM) BOOT=$(BOOT) COMPRESS=$(COMPRESS) EDK2_BUILD=$(EDK2_BUILD) ESP_MB=$(ESP_MB) IMAGE_MB=$(IMAGE_MB)$(NC)"
+	@printf '%b\n' "$(BLUE)Parameters: RAM=$(RAM) BOOT=$(BOOT) COMPRESS=$(COMPRESS) EDK2_BUILD=$(EDK2_BUILD) IMAGE_MB=$(IMAGE_MB)$(NC)"
 
 # === Preparation ===
 
@@ -199,8 +198,8 @@ edk2-build: check-docker edk2-patches-apply
 # === SD image ===
 
 create-sd-image: check-docker
-	@printf '%b\n' "$(BLUE)SD image: RAM=$(RAM) ESP_MB=$(ESP_MB) IMAGE_MB=$(IMAGE_MB) COMPRESS=$(COMPRESS)$(NC)"
-	@$(DOCKER_RUN) -e RAM=$(RAM) -e BOOT=$(BOOT) -e ESP_MB=$(ESP_MB) -e IMAGE_MB=$(IMAGE_MB) -e COMPRESS=$(COMPRESS) \
+	@printf '%b\n' "$(BLUE)SD image: RAM=$(RAM) IMAGE_MB=$(IMAGE_MB) COMPRESS=$(COMPRESS)$(NC)"
+	@$(DOCKER_RUN) -e RAM=$(RAM) -e BOOT=$(BOOT) -e IMAGE_MB=$(IMAGE_MB) -e COMPRESS=$(COMPRESS) \
 		bash /workspace/scripts/create-sd-image.sh
 
 # Everything at once: EDK2 (BL33) -> TF-A with this BL33 -> SD image.

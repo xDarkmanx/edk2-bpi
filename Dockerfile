@@ -50,8 +50,6 @@ RUN apt-get update && \
         kmod \
         parted \
         gdisk \
-        dosfstools \
-        mtools \
         e2fsprogs \
         locales \
         less \

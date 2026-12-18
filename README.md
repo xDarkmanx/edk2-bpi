@@ -57,7 +57,7 @@ Small changes to the upstream trees are kept as patches in `patches/` and applie
 ## Requirements
 
 - x86_64 Linux host with Docker (the build runs in a container), `git`, `make`, `python3`
-  (for `make preflight`), about 2 GiB for the sources and 1–2 GiB per SD image;
+  (for `make preflight`) and about 2 GiB for the sources;
 - Banana Pi BPI-R4, SD card (≥ 1 GiB), the platform's USB-UART (USB-C port, 115200 8n1).
 
 ## Building
@@ -75,14 +75,14 @@ The full list of targets and parameters — `make help`. Results:
 
 | File | What it is |
 |---|---|
-| `output/images/bpi-r4-sdmmc-8g-uefi-<date>.img` | ready SD image (GPT + BL2 + FIP + ESP) |
+| `output/images/bpi-r4-sdmmc-8g-uefi-<date>.img` | ready firmware SD image, 24 MiB (GPT + BL2 + FIP) |
 | `output/atf/bl2-sdmmc-8g-uefi.img` | BL2 — goes to the `bl2` partition |
 | `output/atf/fip-sdmmc-8g-uefi.bin` | FIP: BL31 + BL33 (EDK2) — goes to the `fip` partition |
 | `output/edk2/BL33_AP_UEFI.Fv` | EDK2 as BL33 (what goes into the FIP) |
 | `output/edk2/build-DEBUG.log` | full EDK2 build log |
 
 Parameters: `RAM=4g|8g` (default 8g), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — verbose UART log),
-`ESP_MB=512`, `COMPRESS=1` (xz-compress BL31/BL33 inside the FIP, or the ready image for
+`IMAGE_MB=24`, `COMPRESS=1` (xz-compress BL31/BL33 inside the FIP, or the ready image for
 `create-sd-image`). Building without an SD image: `make edk2-build` and `make atf-build`.
 
 Step by step for a newcomer: [docs/installation.md](docs/installation.md) — write the card
@@ -98,10 +98,11 @@ patches, changing versions.
 | 2 | `u-boot-env` | 8192 … 9215 | reserved (unused) |
 | 3 | `factory` | 9216 … 13311 | reserved (unused) |
 | 4 | `fip` | 13312 … 46079 | FIP, 16 MiB (stock BL2 limits BL33 to 2 MiB — lifted by a patch) |
-| 5 | `ESP` | 47104 … +512 MiB | FAT32, mount point of the OS: `EFI/BOOT/BOOTAA64.EFI`, `dtb/` |
+|  | free | 47104 … | for the OS: the installer creates the ESP (`EFI/BOOT/BOOTAA64.EFI`, `dtb/`) and the system partitions here |
 
-The contents of the `esp/` directory in the project root (if present) is copied into the ESP
-partition when the image is built.
+The image is 24 MiB. Written onto a bigger card, the backup GPT stays at the 24 MiB mark;
+`sudo sgdisk -e /dev/sdX` moves it to the real end of the card (the Debian installer does
+this on its own).
 
 ## Project layout
 
