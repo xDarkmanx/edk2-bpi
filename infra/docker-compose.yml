@@ -6,13 +6,13 @@ services:
     image: netrix/aptly:latest
     container_name: netrix-aptly
     restart: unless-stopped
-    # REST API без аутентификации: наружу только на localhost (dev/debug).
-    # Штатный путь — через backend, наружу торчит только он.
+    # The REST API has no authentication: exposed on localhost only (dev/debug).
+    # The regular path is through backend; backend is the only thing facing out.
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      # Общий /data на хосте: рядом с aptly будет жить и Caddy с другими сайтами
-      - ${PWD}/data/aptly:/var/lib/aptly
+      # Shared data/ on the host: Caddy with other sites lives next to aptly
+      - ./data/aptly:/var/lib/aptly
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:8080/api/version"]
       interval: 30s
@@ -30,24 +30,25 @@ services:
       APTLY_URL: "http://aptly:8080"
       DB_PATH: "/data/backend.db"
       SESSION_TTL: "72h"
-      # Первый запуск с пустой базой создаёт этого пользователя.
-      ADMIN_USER: "admin"
-      ADMIN_PASS: "admin"
+      # Created on the first start with an empty database.
+      ADMIN_USER: "${ADMIN_USER:-admin}"
+      ADMIN_PASS: "${ADMIN_PASS:?set ADMIN_PASS in .env (first login of the panel)}"
       BODY_LIMIT: "4294967296"
-      # Общий с aptly keyring: генерация/удаление ключей подписи
+      # Keyring shared with aptly: generation/removal of the signing keys
       GNUPGHOME: "/var/lib/aptly/gnupg"
     volumes:
-      - ${PWD}/data/backend:/data
-      - ${PWD}/data/aptly:/var/lib/aptly
+      - ./data/backend:/data
+      - ./data/aptly:/var/lib/aptly
     ports:
-      # Только для dev: Angular (npm run start :4200) проксирует сюда /api.
+      # Dev only: Angular (npm run start, :4200) proxies /api here.
       - "127.0.0.1:8081:8081"
     depends_on:
       aptly:
         condition: service_healthy
 
-  # Боевой контур: статика панели + /api → backend + раздача apt-репозитория.
-  # SITE_ADDRESS: ":80" — HTTP (LAN); домен — Caddy сам включит HTTPS/Let's Encrypt.
+  # Production contour: panel statics + /api -> backend + the apt repository.
+  # SITE_ADDRESS ":80" is plain HTTP (LAN); a domain makes Caddy switch on
+  # HTTPS through Let's Encrypt by itself.
   caddy:
     build:
       context: .
@@ -56,15 +57,15 @@ services:
     container_name: netrix-aptly-caddy
     restart: unless-stopped
     environment:
-      # Домен в .env (SITE_ADDRESS=apt.example.ru) → авто-HTTPS от Let's Encrypt.
-      # Без .env — HTTP на :80 (LAN).
+      # Domain in .env (SITE_ADDRESS=apt.example.com) -> HTTPS from Let's Encrypt.
+      # Without it - HTTP on :80 (LAN).
       SITE_ADDRESS: "${SITE_ADDRESS:-:80}"
       ACME_EMAIL: "${ACME_EMAIL:-admin@localhost}"
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ${PWD}/data/aptly/public:/srv/repo:ro
+      - ./data/aptly/public:/srv/repo:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

@@ -1,5 +1,5 @@
 {
-	# Авто-HTTPS только когда SITE_ADDRESS задан доменом; иначе — HTTP.
+	# HTTPS only when SITE_ADDRESS is a domain; otherwise plain HTTP.
 	email {$ACME_EMAIL:admin@localhost}
 }
 
@@ -7,16 +7,16 @@
 
 	encode zstd gzip
 
-	# ── API гейтвея: панель ходит сюда ────────────────────────
+	# ── Gateway API: the panel talks to it ─────────────────────
 	handle /api/* {
 		reverse_proxy backend:8081
 	}
 
-	# ── apt-репозиторий: public/ из тома aptly ────────────────
+	# ── apt repository: public/ from the aptly volume ──────────
 	# sources.list: deb [signed-by=…] https://<host>/repo trixie main
 
-	# .deb-файлы неизменны — кэш на год.
-	# handle_path не принимает именованный матчер — срезаем /repo вручную.
+	# .deb files never change - cache for a year.
+	# handle_path does not take a named matcher - /repo is stripped by hand.
 	@pool path /repo/pool/*
 	handle @pool {
 		root * /srv/repo
@@ -25,15 +25,15 @@
 		file_server browse
 	}
 
-	# Release/Packages — живые метаданные, короткий кэш; browse — листинг для людей
+	# Release/Packages are live metadata - short cache; browse - listing for humans
 	handle_path /repo/* {
 		root * /srv/repo
 		header Cache-Control "public, max-age=300"
 		file_server browse
 	}
 
-	# ── Статика панели (SPA) ──────────────────────────────────
-	# Скрытые файлы (сканеры ищут .env/.git) — честный 404, а не SPA-fallback
+	# ── Panel statics (SPA) ───────────────────────────────────
+	# Hidden files (scanners look for .env/.git) - an honest 404, not the SPA fallback
 	@dotfiles path /.*
 	handle @dotfiles {
 		respond 404
