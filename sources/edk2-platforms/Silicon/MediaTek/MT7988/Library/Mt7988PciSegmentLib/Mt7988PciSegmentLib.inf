@@ -1,0 +1,29 @@
+## @file
+#  PciSegmentLib instance of the MT7988A: segment 0 is pcie3, accessed through
+#  the CFGNUM window of the controller (Mt7988PcieLib).
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = Mt7988PciSegmentLib
+  FILE_GUID                      = 02A961DB-1036-4A4F-B22A-59C8EB326679
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 0.1
+  LIBRARY_CLASS                  = PciSegmentLib
+
+[Sources]
+  PciSegmentLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  Mt7988PcieLib

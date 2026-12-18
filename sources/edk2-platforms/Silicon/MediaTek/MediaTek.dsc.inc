@@ -153,6 +153,15 @@
   PlatformHookLib|Silicon/MediaTek/Library/PlatformHookLib/PlatformHookLib.inf
   PciLib|MdePkg/Library/BasePciLibPciExpress/BasePciLibPciExpress.inf
   PciExpressLib|MdePkg/Library/BasePciExpressLib/BasePciExpressLib.inf
+  #
+  # PCIe: segment 0 is pcie3 of the MT7988A. The configuration space is not
+  # ECAM but the CFGNUM window of the controller, hence the own PciSegmentLib;
+  # the root bridge is described (and the controller brought up) by the
+  # PciHostBridgeLib instance.
+  #
+  PciSegmentLib|Silicon/MediaTek/MT7988/Library/Mt7988PciSegmentLib/Mt7988PciSegmentLib.inf
+  PciHostBridgeLib|Silicon/MediaTek/MT7988/Library/Mt7988PciHostBridgeLib/Mt7988PciHostBridgeLib.inf
+  Mt7988PcieLib|Silicon/MediaTek/MT7988/Library/Mt7988PcieLib/Mt7988PcieLib.inf
 
   # Reset through PSCI (MT7988A: BL31 -> watchdog reset -> BootROM)
   ResetSystemLib|Silicon/MediaTek/MT7988/Library/ResetSystemLib/ResetSystemLib.inf
@@ -530,6 +539,19 @@
   MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
   MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
   MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
+
+  #
+  # PCIe: pcie3 (M.2 key-M, NVMe). The generic PCI stack on top of the root
+  # bridge of Mt7988PciHostBridgeLib. DMA of the controller is not coherent
+  # with the CPU (no "dma-coherent" in the DT): NonCoherentIoMmuDxe performs
+  # the cache maintenance through DmaLib for PciHostBridgeDxe and PciBusDxe.
+  # Order matters: the IOMMU protocol must exist when PciHostBridgeDxe starts.
+  #
+  UefiCpuPkg/CpuIo2Dxe/CpuIo2Dxe.inf
+  EmbeddedPkg/Drivers/NonCoherentIoMmuDxe/NonCoherentIoMmuDxe.inf
+  MdeModulePkg/Bus/Pci/PciHostBridgeDxe/PciHostBridgeDxe.inf
+  MdeModulePkg/Bus/Pci/PciBusDxe/PciBusDxe.inf
+  MdeModulePkg/Bus/Pci/NvmExpressDxe/NvmExpressDxe.inf
 
   #
   # FAT filesystem + GPT/MBR partitioning

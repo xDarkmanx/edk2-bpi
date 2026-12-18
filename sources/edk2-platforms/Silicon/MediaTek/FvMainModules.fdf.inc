@@ -84,6 +84,16 @@
   INF MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
 
   #
+  # PCIe: pcie3 (M.2 key-M, NVMe) on the generic PCI stack. The IOMMU protocol
+  # of NonCoherentIoMmuDxe must be installed before PciHostBridgeDxe starts.
+  #
+  INF UefiCpuPkg/CpuIo2Dxe/CpuIo2Dxe.inf
+  INF EmbeddedPkg/Drivers/NonCoherentIoMmuDxe/NonCoherentIoMmuDxe.inf
+  INF MdeModulePkg/Bus/Pci/PciHostBridgeDxe/PciHostBridgeDxe.inf
+  INF MdeModulePkg/Bus/Pci/PciBusDxe/PciBusDxe.inf
+  INF MdeModulePkg/Bus/Pci/NvmExpressDxe/NvmExpressDxe.inf
+
+  #
   # Device tree for the OS loader: the board DTB is published as the EFI
   # configuration table, with optional override and overlays on the boot medium
   #

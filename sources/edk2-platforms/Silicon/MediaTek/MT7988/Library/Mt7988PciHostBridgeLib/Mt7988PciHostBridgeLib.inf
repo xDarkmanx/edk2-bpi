@@ -1,0 +1,32 @@
+## @file
+#  PciHostBridgeLib of the BPI-R4: one root bridge, segment 0 = pcie3 of the
+#  MT7988A (PCIe Gen3, M.2 key-M).
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = Mt7988PciHostBridgeLib
+  FILE_GUID                      = 544C054F-F69F-4352-8725-46B2F4EB2DD5
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  LIBRARY_CLASS                  = PciHostBridgeLib
+
+[Sources]
+  Mt7988PciHostBridgeLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  Mt7988PcieLib
