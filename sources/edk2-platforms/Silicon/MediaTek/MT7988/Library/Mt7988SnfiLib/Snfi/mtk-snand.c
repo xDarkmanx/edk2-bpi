@@ -620,7 +620,7 @@ static int mtk_snand_write_enable(struct mtk_snand *snf)
 
 	val = mtk_snand_get_feature(snf, SNAND_FEATURE_STATUS_ADDR);
 	if (val < 0)
-		return ret;
+		return val;
 
 	if (val & SNAND_STATUS_WEL)
 		return 0;

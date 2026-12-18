@@ -442,7 +442,8 @@ InitializeImage (
 
 /**
  * Address of a page of a copy: the copy's blocks are its good blocks in
- * order; page 0 of a copy carries the header.
+ * order, as byte offsets; page 0 of a copy carries the header, the pages of
+ * a copy run over its blocks.
 **/
 STATIC
 UINT64
@@ -452,9 +453,10 @@ NvramPageAddress (
   )
 {
   UINTN  PagesPerBlock = mInfo.blocksize / mInfo.pagesize;
-  UINTN  Block         = mCopyBlocks[Copy * mBlocksPerCopy + Page / PagesPerBlock];
+  // mCopyBlocks holds byte offsets, which is what mtk_snand_* take
+  UINT64  BlockOffset = mCopyBlocks[Copy * mBlocksPerCopy + Page / PagesPerBlock];
 
-  return Block * mInfo.blocksize + (Page % PagesPerBlock) * (UINT64)mInfo.pagesize;
+  return BlockOffset + (Page % PagesPerBlock) * (UINT64)mInfo.pagesize;
 }
 
 /**
@@ -603,6 +605,7 @@ SnfiNandFlush (
   UINTN             Offset;
   UINTN             Length;
   EFI_STATUS        Status;
+  INTN              Ret;
 
   if (!mNandUsable || !mDirty || mFlushing) {
     return EFI_SUCCESS;
@@ -618,8 +621,16 @@ SnfiNandFlush (
   }
 
   for (Index = 0; Index < mBlocksPerCopy; Index++) {
-    if (mtk_snand_erase_block (mSnf, mCopyBlocks[Target * mBlocksPerCopy + Index]) != 0) {
-      DEBUG ((DEBUG_ERROR, "SnfiNand: erase failed, copy %u block %u\n", (UINT32)Target, (UINT32)Index));
+    Ret = mtk_snand_erase_block (mSnf, mCopyBlocks[Target * mBlocksPerCopy + Index]);
+    if (Ret != 0) {
+      DEBUG ((
+        DEBUG_ERROR,
+        "SnfiNand: erase failed, copy %u block %u (0x%lx): %d\n",
+        (UINT32)Target,
+        (UINT32)Index,
+        mCopyBlocks[Target * mBlocksPerCopy + Index],
+        (INT32)Ret
+        ));
       goto Done;
     }
   }
@@ -628,17 +639,23 @@ SnfiNandFlush (
     Offset = (Page - 1) * mInfo.pagesize;
     Length = MIN ((UINTN)mInfo.pagesize, mRamSize - Offset);
     if (Length == (UINTN)mInfo.pagesize) {
-      if (mtk_snand_write_page (mSnf, NvramPageAddress (Target, Page), (UINT8 *)mRamBuffer + Offset, NULL, false) != 0) {
-        DEBUG ((DEBUG_ERROR, "SnfiNand: write failed, copy %u page %u\n", (UINT32)Target, (UINT32)Page));
-        goto Done;
-      }
+      Ret = mtk_snand_write_page (mSnf, NvramPageAddress (Target, Page), (UINT8 *)mRamBuffer + Offset, NULL, false);
     } else {
       SetMem (mScratchPage, mInfo.pagesize, ERASED_UINT8);
       CopyMem (mScratchPage, (UINT8 *)mRamBuffer + Offset, Length);
-      if (mtk_snand_write_page (mSnf, NvramPageAddress (Target, Page), mScratchPage, NULL, false) != 0) {
-        DEBUG ((DEBUG_ERROR, "SnfiNand: write failed, copy %u page %u\n", (UINT32)Target, (UINT32)Page));
-        goto Done;
-      }
+      Ret = mtk_snand_write_page (mSnf, NvramPageAddress (Target, Page), mScratchPage, NULL, false);
+    }
+
+    if (Ret != 0) {
+      DEBUG ((
+        DEBUG_ERROR,
+        "SnfiNand: write failed, copy %u page %u (0x%lx): %d\n",
+        (UINT32)Target,
+        (UINT32)Page,
+        NvramPageAddress (Target, Page),
+        (INT32)Ret
+        ));
+      goto Done;
     }
   }
 
@@ -650,8 +667,9 @@ SnfiNandFlush (
   Header->PayloadSize   = (UINT32)mRamSize;
   Header->PayloadCrc    = (UINT32)CalculateCrc32 (mRamBuffer, mRamSize);
   Header->HeaderCrc     = (UINT32)CalculateCrc32 (Header, OFFSET_OF (SNFI_NAND_HEADER, HeaderCrc));
-  if (mtk_snand_write_page (mSnf, NvramPageAddress (Target, 0), mScratchPage, NULL, false) != 0) {
-    DEBUG ((DEBUG_ERROR, "SnfiNand: write failed, copy %u header\n", (UINT32)Target));
+  Ret = mtk_snand_write_page (mSnf, NvramPageAddress (Target, 0), mScratchPage, NULL, false);
+  if (Ret != 0) {
+    DEBUG ((DEBUG_ERROR, "SnfiNand: write failed, copy %u header (0x%lx): %d\n", (UINT32)Target, NvramPageAddress (Target, 0), (INT32)Ret));
     goto Done;
   }
 
@@ -705,7 +723,7 @@ NvramMapBlocks (
   mCopies = Good / mBlocksPerCopy;
   DEBUG ((
     DEBUG_INFO,
-    "SnfiNand: NVRAM at 0x%lx: image %u KiB = %u pages, %u block(s) per copy, %u cop%s\n",
+    "SnfiNand: NVRAM at 0x%lx: image %u KiB = %u pages, %u block(s) per copy, %u cop%a\n",
     SNFI_NAND_NVRAM_BASE,
     (UINT32)(mRamSize >> 10),
     mPayloadPages,
@@ -827,8 +845,6 @@ SnfiNandBadBlockScan (
   UINT64   BadOffsets[SNFI_NAND_MAX_REPORTED_BAD];
   INTN     Ret;
   UINTN    Index;
-  CHAR8    Line[SNFI_NAND_MAX_REPORTED_BAD * 12 + 1];
-  UINTN    Len;
 
   SetMem (BadOffsets, sizeof (BadOffsets), 0xFF);
 
@@ -845,26 +861,16 @@ SnfiNandBadBlockScan (
     }
   }
 
-  Len      = 0;
-  Line[0]  = '\0';
   for (Index = 0; Index < BadCount && Index < SNFI_NAND_MAX_REPORTED_BAD; Index++) {
-    Len += (UINTN)AsciiSPrint (
-             Line + Len,
-             sizeof (Line) - Len,
-             "%a0x%lx",
-             (Index == 0) ? "" : " ",
-             BadOffsets[Index]
-             );
+    DEBUG ((DEBUG_INFO, "SnfiNand: bad block %u at 0x%lx\n", (UINT32)(Index + 1), BadOffsets[Index]));
   }
 
   DEBUG ((
     DEBUG_INFO,
-    "SnfiNand: bad blocks: %u of %u%s%a%a\n",
+    "SnfiNand: bad blocks: %u of %u%a\n",
     (UINT32)BadCount,
     (UINT32)(mInfo.chipsize / mInfo.blocksize),
-    (BadCount == 0) ? "" : ": ",
-    Line,
-    (BadCount > SNFI_NAND_MAX_REPORTED_BAD) ? " ..." : ""
+    (BadCount > SNFI_NAND_MAX_REPORTED_BAD) ? " (first 8 listed)" : ""
     ));
 }
 
