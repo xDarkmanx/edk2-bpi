@@ -30,14 +30,15 @@ Verified on the board (BPI-R4, 8 GiB DDR4):
 - device tree (DTB) for the OS: the board DTS from the Linux kernel is built into the
   firmware and published through the EBBR configuration table; DTB and overlays can be
   overridden from the ESP;
-- SMBIOS, UEFI Shell, Boot Manager, Front Page.
+- SMBIOS, UEFI Shell, Boot Manager, Front Page;
+- non-volatile UEFI variables in the SPI NAND: BootOrder, Boot#### and the options set from
+  the OS loader survive a reboot and a power cycle (the firmware itself is still loaded from SD).
 
 Not yet:
 
-- **non-volatile UEFI variables** — BootOrder and Boot#### do not survive a reboot
-  (the OS boots through the removable path `\EFI\BOOT\BOOTAA64.EFI`); storage — SPI NAND, in progress;
+- booting from the SPI NAND (only the UEFI variables live there so far; the firmware is loaded from SD);
 - eMMC (the MSDC0 bus is shared with the SD slot — needs a pin switch and driver work);
-- network (SNP/HTTP Boot), PCIe/NVMe, SPI NAND, graphics.
+- network (SNP/HTTP Boot), PCIe/NVMe, graphics.
 
 ## Components and versions
 

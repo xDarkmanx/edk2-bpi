@@ -29,14 +29,14 @@ BootROM → BL2 (TF-A: инициализация DRAM, читает FIP с SD)
 - ID EEPROM (ONIE TlvInfo) — просмотр и правка в Setup (Device Manager → ID EEPROM);
 - устройство-дерево (DTB) для ОС: DTS платы из ядра Linux собирается в прошивку и отдаётся
   через EBBR configuration table; DTB и оверлеи можно переопределять с раздела ESP;
-- SMBIOS, UEFI Shell, Boot Manager, Front Page.
+- энергонезависимые переменные UEFI в SPI NAND: BootOrder, Boot#### и опции, заданные загрузчиком ОС,
+  переживают перезагрузку и снятие питания (сама прошивка пока грузится с SD).
 
 Пока нет:
 
-- **энергонезависимых переменных UEFI** — BootOrder и Boot#### не переживают перезагрузку
-  (ОС грузится по removable-пути `\EFI\BOOT\BOOTAA64.EFI`); хранилище — SPI NAND, в работе;
+- загрузки с SPI NAND (там пока живут только переменные UEFI; прошивка грузится с SD);
 - eMMC (шина MSDC0 делится с SD-картой — нужен переключатель выводов и правка драйвера);
-- сеть (SNP/HTTP Boot), PCIe/NVMe, SPI NAND, графика.
+- сеть (SNP/HTTP Boot), PCIe/NVMe, графика.
 
 ## Компоненты и версии
 

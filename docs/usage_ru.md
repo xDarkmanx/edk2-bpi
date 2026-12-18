@@ -102,13 +102,15 @@ configuration tables), `dh -p SimpleFileSystem`, `map -r`.
 - USB: встроенный хаб VL822 — модем Quectel RM520N (M.2 B-key), кардридер, hotplug
   (вставьте карту — появится новый `FSx:`), загрузка с USB-флэки;
 - EEPROM: Device Manager → ID EEPROM — поля читаются и сохраняются;
-- DTB: `devtree` показывает таблицу; ОС стартует с 4 CPU;
+- переменные UEFI: `setvar Test -guid 2F8C4E6A-7B1D-4C93-A5E2-8D0B3F6C1A97 -nv -bs =0x42`, `reset`, затем
+  `dmpstore -guid 2F8C4E6A-7B1D-4C93-A5E2-8D0B3F6C1A97 Test` снова показывает значение (в логе —
+  `SnfiNand: image written to copy ...` и `SnfiNand: image loaded from copy ...`);
 - сброс/выключение: `reset`, `reset -s`, `reboot` из ОС.
 
 ## Ограничения текущей версии
 
-- переменные UEFI не сохраняются (см. выше);
 - eMMC не работает: шина MSDC0 на плате переключается выводами между SD-слотом и eMMC,
   по умолчанию выбран слот SD;
-- нет сети (PXE/HTTP Boot), NVMe/PCIe, SPI NAND;
+- нет сети (PXE/HTTP Boot), NVMe/PCIe; сама прошивка грузится с SD-карты (загрузка с SPI NAND
+  пока не сделана, там хранятся только переменные UEFI);
 - только текстовая консоль (UART).

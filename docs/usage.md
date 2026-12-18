@@ -102,12 +102,15 @@ configuration tables), `dh -p SimpleFileSystem`, `map -r`.
   (insert a card — a new `FSx:` appears), boot from a USB stick;
 - EEPROM: Device Manager → ID EEPROM — the fields are read and saved;
 - DTB: `devtree` shows the table; the OS starts with 4 CPUs;
+- UEFI variables: `setvar Test -guid 2F8C4E6A-7B1D-4C93-A5E2-8D0B3F6C1A97 -nv -bs =0x42`, `reset`, then
+  `dmpstore -guid 2F8C4E6A-7B1D-4C93-A5E2-8D0B3F6C1A97 Test` shows the value again (the log has
+  `SnfiNand: image written to copy ...` and `SnfiNand: image loaded from copy ...`);
 - reset/shutdown: `reset`, `reset -s`, `reboot` from the OS.
 
 ## Limitations of the current version
 
-- UEFI variables are not stored (see above);
 - eMMC does not work: the MSDC0 bus on the board is switched by pins between the SD slot and eMMC,
   the SD slot is selected by default;
-- no network (PXE/HTTP Boot), NVMe/PCIe, SPI NAND;
+- no network (PXE/HTTP Boot), NVMe/PCIe; the firmware itself is loaded from the SD card
+  (booting from the SPI NAND is not done yet, only the UEFI variables are stored there);
 - text console only (UART).
