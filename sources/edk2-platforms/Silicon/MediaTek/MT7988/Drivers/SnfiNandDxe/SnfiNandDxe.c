@@ -430,8 +430,10 @@ InitializeImage (
   Fv->HeaderLength = OFFSET_OF (SNFI_NAND_FV_TEMPLATE, VarHdr);
   Fv->BlockMap[0].NumBlocks = mRamSize / SNFI_NAND_FVB_BLOCK_SIZE;
   Fv->Checksum      = CalculateCheckSum16 (Ptr, Fv->HeaderLength);
+  // The variable store starts right after the FV header and fills the rest of
+  // the variable size
   ((VARIABLE_STORE_HEADER *)((UINT8 *)Ptr + Fv->HeaderLength))->Size =
-    FixedPcdGet32 (PcdFlashNvStorageVariableSize) - sizeof (VARIABLE_STORE_HEADER);
+    FixedPcdGet32 (PcdFlashNvStorageVariableSize) - Fv->HeaderLength;
 }
 
 //
