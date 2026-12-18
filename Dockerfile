@@ -5,7 +5,7 @@ LABEL description="Builder image for Banana Pi BPI-R4 UEFI firmware (TF-A + EDK2
 LABEL org.opencontainers.image.source="https://github.com/xDarkmanx/edk2-bpi"
 LABEL version="1.0"
 
-# Отличие от bpi-img: хост теперь x86_64, поэтому нужен кросс-компилятор.
+# The host is x86_64, so an aarch64 cross compiler is used.
 RUN apt-get update && \
     apt-get dist-upgrade -y && \
     apt-get install -y \

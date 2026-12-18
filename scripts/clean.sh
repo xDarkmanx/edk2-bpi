@@ -1,6 +1,6 @@
 #!/bin/bash
-# scripts/clean.sh — полный сброс дерева компонента к запиненному коммиту:
-# снимает патчи, результаты сборки (включая BaseTools EDK2) и мусор.
+# scripts/clean.sh - reset a component tree to the pinned commit: drops the
+# patches, the build results (including the EDK2 BaseTools) and leftovers.
 #
 #   clean.sh atf|edk2
 set -e
@@ -13,7 +13,8 @@ COMP="${1:-}"
 case "${COMP}" in
     atf)  reset_source_tree "${ATF_SRC_DIR}" ;;
     edk2) reset_source_tree "${EDK2_SRC_DIR}" ;;
-    *)    log_error "использование: $0 atf|edk2" ;;
+    *)    log_error "usage: $0 atf|edk2" ;;
 esac
 
-# Сборочные каталоги в output/ не трогаем: там лежат артефакты других шагов
+# Build directories under output/ are not touched: they hold the artifacts
+# of the other steps

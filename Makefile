@@ -1,10 +1,11 @@
-# Makefile — сборка UEFI-прошивки (TF-A + EDK2) для Banana Pi BPI-R4 (MT7988A).
+# Makefile - UEFI firmware (TF-A + EDK2) for the Banana Pi BPI-R4 (MT7988A).
 #
-# Полное описание — в README.md; список целей: make help
+# Full description in README.md; list of targets: make help
 #
-# Компиляция идёт в Docker-контейнере с кросс-компилятором aarch64 (цель
-# docker-build), чтобы не зависеть от хоста. Загрузка исходников и работа с
-# патчами идут на хосте: нужен только git и patch.
+# Compilation runs inside a Docker container with an aarch64 cross compiler
+# (target docker-build), so the result does not depend on the host. Fetching
+# the sources and working with patches happens on the host: only git and
+# patch are needed there.
 
 .PHONY: help \
 	docker-build docker-shell docker-clean check-docker check-structure preflight \
@@ -13,7 +14,7 @@
 	atf-build \
 	edk2-fetch edk2-info edk2-clean edk2-patches-list edk2-patches-apply edk2-patches-apply-safe \
 	edk2-build \
-	create-sd-image uefi-image image-info clean-images
+	create-sd-image uefi-image image-info clean-images check-sdmmc-boot
 
 GREEN  := \033[0;32m
 YELLOW := \033[1;33m
@@ -21,18 +22,18 @@ BLUE   := \033[0;34m
 RED    := \033[0;31m
 NC     := \033[0m
 
-# Образ Docker с инструментами сборки
+# Docker image with the build tools
 IMAGE_NAME := bpi-r4-uefi-builder
 IMAGE_TAG  := latest
 
-# Параметры сборки (см. scripts/*.sh). Комментарии — только на отдельных
-# строках: make сохраняет пробелы перед «#» как часть значения.
-# RAM        — объём DDR4 на плате: 4g | 8g
-# BOOT      — устройство загрузки BL2: sdmmc (проверен) | spim-nand | emmc | nor
-# COMPRESS  — 1 = сжать BL31/BL33 внутри FIP (xz)
-# EDK2_BUILD — DEBUG (лог в UART) | RELEASE
-# ESP_MB    — размер раздела ESP в образе SD, МиБ
-# IMAGE_MB  — размер образа SD, МиБ (auto = ESP_MB + 24)
+# Build parameters (see scripts/*.sh). Comments go on their own lines: make
+# keeps the spaces before "#" as part of the value.
+# RAM         - DDR4 size of the board: 4g | 8g
+# BOOT        - boot device of BL2: sdmmc (verified) | spim-nand | emmc | nor
+# COMPRESS    - 1 = xz-compress BL31/BL33 inside the FIP
+# EDK2_BUILD  - DEBUG (log on UART) | RELEASE
+# ESP_MB      - ESP partition size in the SD image, MiB
+# IMAGE_MB    - SD image size, MiB (auto = ESP_MB + 24)
 RAM        ?= 8g
 BOOT       ?= sdmmc
 COMPRESS   ?= 0
@@ -40,12 +41,12 @@ EDK2_BUILD ?= DEBUG
 ESP_MB     ?= 512
 IMAGE_MB   ?= auto
 
-# На хосте (загрузка, патчи, информация)
+# On the host (fetch, patches, info)
 HOST_RUN = bash $(PWD)/scripts
 
-# В контейнере: проект монтируется в /workspace. Пользователь в контейнере —
-# builder (uid 1000); если на хосте uid другой, контейнер запускается от
-# пользователя хоста, иначе он не сможет писать в смонтированное дерево.
+# In the container: the project is mounted at /workspace. The container user
+# is builder (uid 1000); when the host uid differs, the container runs as the
+# host user, otherwise it could not write to the mounted tree.
 UID_GID := $(shell id -u):$(shell id -g)
 USER_OPTS := $(if $(filter 1000,$(shell id -u)),,--user $(UID_GID) -e HOME=/tmp)
 DOCKER_RUN = docker run --rm -v $(PWD):/workspace $(USER_OPTS) $(IMAGE_NAME):$(IMAGE_TAG)
@@ -53,42 +54,42 @@ DOCKER_RUN = docker run --rm -v $(PWD):/workspace $(USER_OPTS) $(IMAGE_NAME):$(I
 help:
 	@printf '%b\n' "$(GREEN)=== BPI-R4 UEFI: TF-A (BL2 + BL31) + EDK2 (BL33) ===$(NC)"
 	@echo ""
-	@printf '%b\n' "$(BLUE)--- Подготовка ---$(NC)"
-	@printf '%b\n' "  $(YELLOW)make docker-build$(NC)             - образ Docker с кросс-компилятором (один раз)"
-	@printf '%b\n' "  $(YELLOW)make fetch-all$(NC)                - исходники TF-A и EDK2 на запиненных коммитах (хост, нужен git)"
-	@printf '%b\n' "  $(YELLOW)make check-structure$(NC)          - проверка структуры проекта"
-	@printf '%b\n' "  $(YELLOW)make preflight$(NC)                - статическая проверка платформы EDK2 без сборки"
+	@printf '%b\n' "$(BLUE)--- Preparation ---$(NC)"
+	@printf '%b\n' "  $(YELLOW)make docker-build$(NC)            - Docker image with the aarch64 cross compiler (once)"
+	@printf '%b\n' "  $(YELLOW)make fetch-all$(NC)               - TF-A and EDK2 sources at the pinned commits (host, needs git)"
+	@printf '%b\n' "  $(YELLOW)make check-structure$(NC)         - check the project structure"
+	@printf '%b\n' "  $(YELLOW)make preflight$(NC)               - static check of the EDK2 platform, no build"
 	@echo ""
-	@printf '%b\n' "$(BLUE)--- Сборка (в контейнере) ---$(NC)"
-	@printf '%b\n' "  $(YELLOW)make uefi-image$(NC)               - всё: EDK2 → BL2 + FIP → образ SD (output/images/)"
-	@printf '%b\n' "  $(YELLOW)make edk2-build$(NC)               - EDK2 → output/edk2/BL33_AP_UEFI.Fv (EDK2_BUILD=RELEASE — без отладки)"
-	@printf '%b\n' "  $(YELLOW)make atf-build$(NC)                - BL2 + FIP → output/atf/ (BOOT= RAM= COMPRESS=1)"
-	@printf '%b\n' "  $(YELLOW)make create-sd-image$(NC)          - образ SD из готовых bl2/fip (RAM= ESP_MB= IMAGE_MB= COMPRESS=1)"
+	@printf '%b\n' "$(BLUE)--- Build (in the container) ---$(NC)"
+	@printf '%b\n' "  $(YELLOW)make uefi-image$(NC)              - everything: EDK2 -> BL2 + FIP -> SD image (output/images/)"
+	@printf '%b\n' "  $(YELLOW)make edk2-build$(NC)              - EDK2 -> output/edk2/BL33_AP_UEFI.Fv (EDK2_BUILD=RELEASE for no debug)"
+	@printf '%b\n' "  $(YELLOW)make atf-build$(NC)               - BL2 + FIP -> output/atf/ (BOOT= RAM= COMPRESS=1)"
+	@printf '%b\n' "  $(YELLOW)make create-sd-image$(NC)         - SD image from ready bl2/fip (RAM= ESP_MB= IMAGE_MB= COMPRESS=1)"
 	@echo ""
-	@printf '%b\n' "$(BLUE)--- Патчи (patches/<компонент>/series) ---$(NC)"
+	@printf '%b\n' "$(BLUE)--- Patches (patches/<component>/series) ---$(NC)"
 	@printf '%b\n' "  $(YELLOW)make atf-patches-list$(NC) / $(YELLOW)make edk2-patches-list$(NC)"
-	@printf '%b\n' "  $(YELLOW)make atf-patches-apply-safe$(NC)   - сброс дерева ATF → применить патчи"
-	@printf '%b\n' "  $(YELLOW)make edk2-patches-apply-safe$(NC)  - сброс дерева EDK2 (включая Build/) → применить патчи"
+	@printf '%b\n' "  $(YELLOW)make atf-patches-apply-safe$(NC)  - reset the TF-A tree -> apply patches"
+	@printf '%b\n' "  $(YELLOW)make edk2-patches-apply-safe$(NC) - reset the EDK2 tree (incl. Build/) -> apply patches"
 	@echo ""
-	@printf '%b\n' "$(BLUE)--- Информация и очистка ---$(NC)"
-	@printf '%b\n' "  $(YELLOW)make atf-info$(NC) / $(YELLOW)make edk2-info$(NC)       - какой коммит загружен, применены ли патчи"
-	@printf '%b\n' "  $(YELLOW)make atf-clean$(NC) / $(YELLOW)make edk2-clean$(NC)     - сброс дерева к коммиту (снимает патчи и сборку)"
-	@printf '%b\n' "  $(YELLOW)make image-info$(NC) / $(YELLOW)make clean-images$(NC)  - список / удаление образов SD"
-	@printf '%b\n' "  $(YELLOW)make docker-shell$(NC)             - оболочка в контейнере сборки"
-	@printf '%b\n' "  $(YELLOW)make docker-clean$(NC)             - удалить образ Docker"
+	@printf '%b\n' "$(BLUE)--- Info and cleanup ---$(NC)"
+	@printf '%b\n' "  $(YELLOW)make atf-info$(NC) / $(YELLOW)make edk2-info$(NC)      - which commit is checked out, are patches applied"
+	@printf '%b\n' "  $(YELLOW)make atf-clean$(NC) / $(YELLOW)make edk2-clean$(NC)    - reset the tree to the commit (drops patches and build)"
+	@printf '%b\n' "  $(YELLOW)make image-info$(NC) / $(YELLOW)make clean-images$(NC) - list / remove SD images"
+	@printf '%b\n' "  $(YELLOW)make docker-shell$(NC)            - shell in the build container"
+	@printf '%b\n' "  $(YELLOW)make docker-clean$(NC)            - remove the Docker image"
 	@echo ""
-	@printf '%b\n' "$(BLUE)Параметры: RAM=$(RAM) BOOT=$(BOOT) COMPRESS=$(COMPRESS) EDK2_BUILD=$(EDK2_BUILD) ESP_MB=$(ESP_MB) IMAGE_MB=$(IMAGE_MB)$(NC)"
+	@printf '%b\n' "$(BLUE)Parameters: RAM=$(RAM) BOOT=$(BOOT) COMPRESS=$(COMPRESS) EDK2_BUILD=$(EDK2_BUILD) ESP_MB=$(ESP_MB) IMAGE_MB=$(IMAGE_MB)$(NC)"
 
-# === Подготовка ===
+# === Preparation ===
 
-# Исходники ровно тех версий, на которых проект проверен (configs/*-source.conf)
+# Sources of exactly the versions the project is verified with (configs/*-source.conf)
 fetch-all: atf-fetch edk2-fetch
 	@echo ""
 	@$(MAKE) --no-print-directory atf-info edk2-info
 	@echo ""
-	@printf '%b\n' "$(GREEN)Исходники готовы.$(NC) Дальше:"
-	@echo "  make atf-patches-apply-safe edk2-patches-apply-safe   # один раз после fetch"
-	@echo "  make uefi-image                                        # сборка (нужен make docker-build)"
+	@printf '%b\n' "$(GREEN)Sources are ready.$(NC) Next:"
+	@echo "  make atf-patches-apply-safe edk2-patches-apply-safe   # once after fetch"
+	@echo "  make uefi-image                                        # build (needs make docker-build)"
 
 atf-fetch:
 	@$(HOST_RUN)/fetch.sh atf
@@ -110,11 +111,11 @@ edk2-clean:
 
 atf-patches-list edk2-patches-list:
 	@dir=patches/$(subst -patches-list,,$@); \
-	echo "$$dir/series (порядок применения):"; \
+	echo "$$dir/series (apply order):"; \
 	grep -v -E '^[[:space:]]*(#|$$)' $$dir/series | sed 's/^/  /'; \
 	for p in $$dir/*.patch; do \
 		grep -q -x -F "$$(basename $$p)" <(grep -v -E '^[[:space:]]*(#|$$)' $$dir/series) || \
-			printf '%b\n' "$(YELLOW)  вне series (не применяется): $$(basename $$p)$(NC)"; \
+			printf '%b\n' "$(YELLOW)  not in series (not applied): $$(basename $$p)$(NC)"; \
 	done
 
 atf-patches-apply:
@@ -123,111 +124,111 @@ atf-patches-apply:
 edk2-patches-apply:
 	@$(HOST_RUN)/apply-patches.sh edk2
 
-# «Безопасно» = сначала сбросить дерево, чтобы патчи легли на чистый коммит
+# "Safe" = reset the tree first, so the patches land on the clean commit
 atf-patches-apply-safe: atf-clean atf-patches-apply
 
 edk2-patches-apply-safe: edk2-clean edk2-patches-apply
 
 check-docker:
-	@printf '%b\n' "$(BLUE)Проверка Docker...$(NC)"
+	@printf '%b\n' "$(BLUE)Checking Docker...$(NC)"
 	@if docker info >/dev/null 2>&1; then \
-		printf '%b\n' "$(GREEN)✓$(NC) Docker запущен"; \
+		printf '%b\n' "$(GREEN)ok$(NC) Docker is running"; \
 	else \
-		printf '%b\n' "$(RED)✗$(NC) Docker не запущен или недоступен текущему пользователю"; \
+		printf '%b\n' "$(RED)FAIL$(NC) Docker is not running or not available to the current user"; \
 		exit 1; \
 	fi
 
 check-structure:
-	@printf '%b\n' "$(BLUE)Проверка структуры проекта...$(NC)"
+	@printf '%b\n' "$(BLUE)Checking the project structure...$(NC)"
 	@ok=1; \
 	for dir in configs patches/atf patches/edk2 scripts tools docs \
 			edk2-mediatek/Platform/BananaPi/BPI-R4 edk2-mediatek/Silicon/MediaTek/MT7988; do \
-		if [ -d "$$dir" ]; then printf '%b\n' "$(GREEN)✓$(NC) $$dir"; \
-		else printf '%b\n' "$(RED)✗$(NC) $$dir — отсутствует"; ok=0; fi; \
+		if [ -d "$$dir" ]; then printf '%b\n' "$(GREEN)ok$(NC)   $$dir"; \
+		else printf '%b\n' "$(RED)FAIL$(NC) $$dir - missing"; ok=0; fi; \
 	done; \
 	for file in Makefile Dockerfile LICENSE README.md scripts/common.sh scripts/fetch.sh \
 			configs/atf-source.conf configs/edk2-source.conf \
 			patches/atf/series patches/edk2/series \
 			edk2-mediatek/Platform/BananaPi/BPI-R4/BPI_R4.dsc \
 			edk2-mediatek/Silicon/MediaTek/MT7988/MT7988.fdf; do \
-		if [ -f "$$file" ]; then printf '%b\n' "$(GREEN)✓$(NC) $$file"; \
-		else printf '%b\n' "$(RED)✗$(NC) $$file — отсутствует"; ok=0; fi; \
+		if [ -f "$$file" ]; then printf '%b\n' "$(GREEN)ok$(NC)   $$file"; \
+		else printf '%b\n' "$(RED)FAIL$(NC) $$file - missing"; ok=0; fi; \
 	done; \
 	echo ""; \
 	for src in sources/atf sources/edk2; do \
-		if [ -d "$$src/.git" ]; then printf '%b\n' "$(GREEN)✓$(NC) $$src загружен"; \
-		else printf '%b\n' "$(YELLOW)⚠$(NC) $$src не загружен — make fetch-all"; fi; \
+		if [ -d "$$src/.git" ]; then printf '%b\n' "$(GREEN)ok$(NC)   $$src fetched"; \
+		else printf '%b\n' "$(YELLOW)WARN$(NC) $$src not fetched - make fetch-all"; fi; \
 	done; \
 	[ $$ok -eq 1 ]
 
-# Статическая проверка платформы без сборки (требует sources/edk2)
+# Static check of the platform without a build (needs sources/edk2)
 preflight:
 	@python3 tools/preflight.py
 
 docker-build: check-docker
-	@printf '%b\n' "$(BLUE)Сборка Docker образа $(IMAGE_NAME):$(IMAGE_TAG)...$(NC)"
+	@printf '%b\n' "$(BLUE)Building the Docker image $(IMAGE_NAME):$(IMAGE_TAG)...$(NC)"
 	@docker build -t $(IMAGE_NAME):$(IMAGE_TAG) .
-	@printf '%b\n' "$(GREEN)✓$(NC) Образ собран"
+	@printf '%b\n' "$(GREEN)ok$(NC) Image built"
 
 docker-shell: check-docker
-	@printf '%b\n' "$(BLUE)Оболочка в контейнере сборки (проект смонтирован в /workspace)...$(NC)"
+	@printf '%b\n' "$(BLUE)Shell in the build container (the project is mounted at /workspace)...$(NC)"
 	@docker run --rm -it $(USER_OPTS) \
 		-v $(PWD):/workspace \
 		-e "WORKSPACE=/workspace" \
 		$(IMAGE_NAME):$(IMAGE_TAG)
 
 docker-clean:
-	@printf '%b\n' "$(BLUE)Удаление Docker образа $(IMAGE_NAME):$(IMAGE_TAG)...$(NC)"
+	@printf '%b\n' "$(BLUE)Removing the Docker image $(IMAGE_NAME):$(IMAGE_TAG)...$(NC)"
 	@docker rmi $(IMAGE_NAME):$(IMAGE_TAG) 2>/dev/null || true
-	@printf '%b\n' "$(GREEN)✓$(NC) Готово"
+	@printf '%b\n' "$(GREEN)ok$(NC) Done"
 
-# === ATF: BL2 + BL31 + FIP ===
+# === TF-A: BL2 + BL31 + FIP ===
 
 atf-build: check-docker atf-patches-apply
-	@printf '%b\n' "$(BLUE)Сборка ATF: BOOT=$(BOOT) RAM=$(RAM) COMPRESS=$(COMPRESS)$(NC)"
+	@printf '%b\n' "$(BLUE)Building TF-A: BOOT=$(BOOT) RAM=$(RAM) COMPRESS=$(COMPRESS)$(NC)"
 	@$(DOCKER_RUN) -e BOOT=$(BOOT) -e RAM=$(RAM) -e COMPRESS=$(COMPRESS) \
 		bash /workspace/scripts/build-atf.sh
 
 # === EDK2: BL33 ===
 
 edk2-build: check-docker edk2-patches-apply
-	@printf '%b\n' "$(BLUE)Сборка EDK2: EDK2_BUILD=$(EDK2_BUILD)$(NC)"
+	@printf '%b\n' "$(BLUE)Building EDK2: EDK2_BUILD=$(EDK2_BUILD)$(NC)"
 	@$(DOCKER_RUN) -e EDK2_BUILD=$(EDK2_BUILD) \
 		bash /workspace/scripts/build-edk2.sh
 
-# === Образ SD ===
+# === SD image ===
 
 create-sd-image: check-docker
-	@printf '%b\n' "$(BLUE)Образ SD: RAM=$(RAM) ESP_MB=$(ESP_MB) IMAGE_MB=$(IMAGE_MB) COMPRESS=$(COMPRESS)$(NC)"
+	@printf '%b\n' "$(BLUE)SD image: RAM=$(RAM) ESP_MB=$(ESP_MB) IMAGE_MB=$(IMAGE_MB) COMPRESS=$(COMPRESS)$(NC)"
 	@$(DOCKER_RUN) -e RAM=$(RAM) -e BOOT=$(BOOT) -e ESP_MB=$(ESP_MB) -e IMAGE_MB=$(IMAGE_MB) -e COMPRESS=$(COMPRESS) \
 		bash /workspace/scripts/create-sd-image.sh
 
-# Всё сразу: EDK2 (BL33) → ATF с этим BL33 → образ SD.
+# Everything at once: EDK2 (BL33) -> TF-A with this BL33 -> SD image.
 #
-# edk2-build стоит первым намеренно: atf-build не зависит от EDK2 сам по себе,
-# иначе uefi-image собрал бы ATF из устаревшего BL33_AP_UEFI.Fv. Не запускать
-# с -j: порядок prerequisite'ов гарантируется только у последовательного make.
-.PHONY: check-sdmmc-boot
+# edk2-build is the first prerequisite on purpose: atf-build by itself does
+# not depend on EDK2, otherwise uefi-image would build TF-A from a stale
+# BL33_AP_UEFI.Fv. Do not run with -j: the prerequisite order is only
+# guaranteed for a sequential make.
 check-sdmmc-boot:
 	@[ "$(BOOT)" = "sdmmc" ] || { \
-		echo "uefi-image собирает образ SD-карты: BOOT должен быть sdmmc (получено $(BOOT))" >&2; \
-		echo "Для другого устройства: make atf-build BOOT=... — BL2/FIP в output/atf/" >&2; exit 1; }
+		echo "uefi-image builds an SD card image: BOOT must be sdmmc (got $(BOOT))" >&2; \
+		echo "For another boot device: make atf-build BOOT=... - BL2/FIP in output/atf/" >&2; exit 1; }
 
 uefi-image: check-sdmmc-boot edk2-build atf-build create-sd-image
-	@printf '%b\n' "$(GREEN)✓$(NC) Готово:"
+	@printf '%b\n' "$(GREEN)ok$(NC) Done:"
 	@ls -lh output/images/*.img 2>/dev/null | tail -1
 
 clean-images:
-	@printf '%b\n' "$(BLUE)Удаление образов SD...$(NC)"
+	@printf '%b\n' "$(BLUE)Removing SD images...$(NC)"
 	@rm -f output/images/*.img output/images/*.img.xz output/images/*.img.sha256
-	@printf '%b\n' "$(GREEN)✓$(NC) Образы удалены"
+	@printf '%b\n' "$(GREEN)ok$(NC) Images removed"
 
 image-info:
-	@printf '%b\n' "$(BLUE)=== Образы SD (output/images) ===$(NC)"
-	@ls -lh output/images/* 2>/dev/null || echo "  Нет образов — make uefi-image"
+	@printf '%b\n' "$(BLUE)=== SD images (output/images) ===$(NC)"
+	@ls -lh output/images/* 2>/dev/null || echo "  none - make uefi-image"
 	@echo ""
 	@printf '%b\n' "$(BLUE)=== BL2 / FIP (output/atf) ===$(NC)"
-	@ls -lh output/atf/* 2>/dev/null || echo "  Нет — make atf-build"
+	@ls -lh output/atf/* 2>/dev/null || echo "  none - make atf-build"
 	@echo ""
 	@printf '%b\n' "$(BLUE)=== BL33 (output/edk2) ===$(NC)"
-	@ls -lh output/edk2/*.Fv 2>/dev/null || echo "  Нет — make edk2-build"
+	@ls -lh output/edk2/*.Fv 2>/dev/null || echo "  none - make edk2-build"

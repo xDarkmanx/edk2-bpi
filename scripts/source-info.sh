@@ -1,5 +1,6 @@
 #!/bin/bash
-# scripts/source-info.sh — какой коммит компонента загружен и что с ним стало.
+# scripts/source-info.sh - which commit of a component is checked out and
+# what has been done to it.
 #
 #   source-info.sh atf|edk2
 set -e
@@ -11,32 +12,32 @@ source "${SCRIPT_DIR}/common.sh"
 COMP="${1:-}"
 case "${COMP}" in
     atf|edk2) ;;
-    *) log_error "использование: $0 atf|edk2" ;;
+    *) log_error "usage: $0 atf|edk2" ;;
 esac
 
 load_source_config "${COMP}"
 
 echo "${COMP}:"
-echo "  ожидается:  ${COMMIT} (${REPO#,https://})"
+echo "  expected:  ${COMMIT} (${REPO#,https://})"
 if [ ! -d "${DEST}/.git" ]; then
-    echo "  состояние:  не загружен — make ${COMP}-fetch"
+    echo "  state:     not fetched - make ${COMP}-fetch"
     exit 0
 fi
 
 cd "${DEST}"
 HEAD_SHA="$(git rev-parse HEAD)"
 if [ "${HEAD_SHA}" = "${COMMIT}" ]; then
-    echo "  загружен:   ${HEAD_SHA}"
+    echo "  fetched:   ${HEAD_SHA}"
 else
-    echo "  загружен:   ${HEAD_SHA}  ← НЕ совпадает с пином, выполните: make ${COMP}-fetch"
+    echo "  fetched:   ${HEAD_SHA}  <- does NOT match the pin, run: make ${COMP}-fetch"
 fi
-echo "  дата:       $(git log -1 --format=%cd --date=short)"
-echo "  тема:       $(git log -1 --format=%s)"
+echo "  date:      $(git log -1 --format=%cd --date=short)"
+echo "  subject:   $(git log -1 --format=%s)"
 
 DIRTY="$(git status --porcelain | wc -l)"
 if [ "${DIRTY}" -eq 0 ]; then
-    echo "  патчи:      дерево чистое (патчи не применены)"
+    echo "  patches:   clean tree (patches not applied)"
 else
-    echo "  патчи:      дерево изменено (${DIRTY} записей в git status)"
+    echo "  patches:   tree modified (${DIRTY} entries in git status)"
     git status --porcelain | head -20
 fi

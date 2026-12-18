@@ -1,12 +1,14 @@
 #!/bin/bash
-# scripts/common.sh — общие пути и функции для скриптов проекта.
+# scripts/common.sh - shared paths and helpers for the project scripts.
 #
-# Скрипты запускаются в двух местах: на хосте (загрузка исходников, работа с
-# патчами) и в контейнере сборки (компиляция). Корень проекта определяется по
-# расположению самого скрипта, поэтому переменные окружения не обязательны.
+# The scripts run in two places: on the host (fetching sources, working with
+# patches) and inside the build container (compiling). The project root is
+# derived from the location of this file, so no environment variables are
+# required.
 #
-# PROJECT_DIR — корень проекта. Не «WORKSPACE»: это имя EDK2 использует для
-# своего дерева, и build-edk2.sh экспортирует его с другим значением.
+# PROJECT_DIR is the project root. It is deliberately not called WORKSPACE:
+# EDK2 uses that name for its own tree, and build-edk2.sh exports it with a
+# different value.
 set -e
 
 export PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,12 +18,12 @@ export SOURCES_DIR="${PROJECT_DIR}/sources"
 export PATCHES_DIR="${PROJECT_DIR}/patches"
 export ATF_SRC_DIR="${SOURCES_DIR}/atf"
 export EDK2_SRC_DIR="${SOURCES_DIR}/edk2"
-# Платформа EDK2 лежит в проекте, а не клонируется
+# The EDK2 platform is part of the project, it is never cloned
 export EDK2_PLATFORM_DIR="${PROJECT_DIR}/edk2-mediatek"
 
 mkdir -p "${OUTPUT_DIR}"/{atf,edk2,images,logs} "${SOURCES_DIR}"
 
-# Цвета вывода
+# Output colours
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -35,25 +37,25 @@ log_error()   { echo -e "${RED}[ERROR]${NC} $*" >&2; exit 1; }
 
 check_command() {
     if ! command -v "$1" >/dev/null 2>&1; then
-        log_error "Требуется утилита: $1"
+        log_error "Required tool not found: $1"
     fi
 }
 
 check_cross_gcc() {
     if ! command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
-        log_error "Нет кросс-компилятора aarch64-linux-gnu-gcc. Сборка идёт в контейнере: make docker-build"
+        log_error "aarch64-linux-gnu-gcc not found. Build inside the container: make docker-build"
     fi
-    log_info "Кросс-компилятор: $(aarch64-linux-gnu-gcc --version | head -1)"
+    log_info "Cross compiler: $(aarch64-linux-gnu-gcc --version | head -1)"
 }
 
-# Прочитать настройки компонента из configs/<name>-source.conf в переменные
-# REPO, BRANCH, COMMIT, DEST. Коммит — это то, что проверяется; ветка только
-# подсказывает, откуда коммит пришёл.
+# Read the source settings of a component from configs/<name>-source.conf
+# into REPO, BRANCH, COMMIT and DEST. The commit is what gets checked out;
+# the branch only tells where the commit came from.
 #   load_source_config atf|edk2
 load_source_config() {
     local comp="$1"
     local conf="${PROJECT_DIR}/configs/${comp}-source.conf"
-    [ -f "${conf}" ] || log_error "Нет конфига источника: ${conf}"
+    [ -f "${conf}" ] || log_error "Source config not found: ${conf}"
     local upper
     upper="$(echo "${comp}" | tr '[:lower:]' '[:upper:]')"
     # shellcheck source=/dev/null
@@ -63,22 +65,22 @@ load_source_config() {
     BRANCH="${!v_branch}"
     COMMIT="${!v_commit}"
     DEST="${SOURCES_DIR}/${comp}"
-    [ -n "${REPO}" ] && [ -n "${COMMIT}" ] || log_error "В ${conf} должны быть заданы ${upper}_REPO и ${upper}_COMMIT"
+    [ -n "${REPO}" ] && [ -n "${COMMIT}" ] || log_error "${conf} must define ${upper}_REPO and ${upper}_COMMIT"
 }
 
-# Применить patches/<comp>/series к дереву компонента (patch -p1 из корня
-# дерева). Идемпотентно: уже применённый патч (обратная проба без записи
-# проходит) пропускается, поэтому повторный запуск безопасен.
-#   apply_patch_series atf|edk2
+# Apply patches/<comp>/series to the component tree (patch -p1 from the tree
+# root). Idempotent: a patch that is already applied (the reverse dry run
+# succeeds) is skipped, so running it again is safe.
+#   apply_patch_series atf|edk2 <tree>
 apply_patch_series() {
     local comp="$1"
     local tree="$2"
     local pdir="${PATCHES_DIR}/${comp}"
     local series="${pdir}/series"
 
-    [ -d "${tree}/.git" ] || log_error "Исходники ${comp} не загружены. Выполните: make ${comp}-fetch"
+    [ -d "${tree}/.git" ] || log_error "${comp} sources are not fetched. Run: make ${comp}-fetch"
     if [ ! -f "${series}" ]; then
-        log_warning "Нет ${series} — патчи ${comp} не применяются"
+        log_warning "${series} not found, no ${comp} patches to apply"
         return 0
     fi
 
@@ -88,37 +90,37 @@ apply_patch_series() {
         line="$(echo "${line}" | sed 's/#.*//' | xargs)"
         [ -z "${line}" ] && continue
         file="${pdir}/${line}"
-        [ -f "${file}" ] || log_error "Патч из series не найден: ${line}"
+        [ -f "${file}" ] || log_error "Patch listed in series not found: ${line}"
         total=$((total + 1))
         name="$(basename "${file}")"
-        log_info "Патч: ${name}"
-        # Сначала «уже применён?»: прямая попытка через --forward на применённом
-        # патче сыплет «Reversed patch detected» и оставляет .rej-файлы в дереве.
+        log_info "Patch: ${name}"
+        # Check "already applied?" first: a plain --forward attempt on an
+        # applied patch spews "Reversed patch detected" and leaves .rej files.
         if patch --strip=1 --reverse --dry-run --quiet --input="${file}" >/dev/null 2>&1; then
-            log_info "  уже применён"
+            log_info "  already applied"
             applied=$((applied + 1))
         elif log="$(patch --strip=1 --forward --quiet --input="${file}" 2>&1)"; then
-            log_success "  применён"
+            log_success "  applied"
             applied=$((applied + 1))
         else
             echo "${log}"
-            log_error "  не удалось применить ${name}"
+            log_error "  failed to apply ${name}"
         fi
     done < "${series}"
-    log_info "Патчи ${comp}: применено ${applied} из ${total}"
+    log_info "${comp} patches: ${applied} of ${total} applied"
 }
 
-# Полный сброс дерева компонента к запиненному коммиту: снимает патчи,
-# результаты сборки и мусор (.rej/.orig).
-#   reset_source_tree atf|edk2
+# Reset a component tree to the pinned commit: drops the patches, the build
+# results and leftovers (.rej/.orig).
+#   reset_source_tree <tree>
 reset_source_tree() {
     local tree="$1"
     if [ ! -d "${tree}/.git" ]; then
-        log_warning "Дерево ${tree} не загружено — нечего очищать"
+        log_warning "Tree ${tree} is not fetched, nothing to clean"
         return 0
     fi
     cd "${tree}"
     git reset --hard --quiet HEAD
     git clean --force -d -x --quiet
-    log_success "Дерево сброшено к $(git rev-parse --short HEAD) (патчи и результаты сборки сняты)"
+    log_success "Tree reset to $(git rev-parse --short HEAD) (patches and build results removed)"
 }
