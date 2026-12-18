@@ -59,6 +59,8 @@ fi
 mkdir -p "${IMG_DIR}"
 
 IMAGE_NAME="bpi-r4-${SUFFIX}-$(date +%Y%m%d-%H%M).img"
+# Path as seen on the host (IMG_DIR is the container mount): used in the hints
+IMAGE_REL="output/images/${IMAGE_NAME}"
 IMAGE_PATH="${IMG_DIR}/${IMAGE_NAME}"
 
 log_info "Creating the firmware SD image for the BPI-R4..."
@@ -100,11 +102,11 @@ if [ "${COMPRESS}" = "1" ]; then
     log_success "Compressed image: ${IMAGE_PATH}.xz"
     log_info "Write: xzcat ${IMAGE_PATH}.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync"
 else
-    log_info "Write: sudo dd if=${IMAGE_NAME} of=/dev/sdX bs=4M status=progress conv=fsync"
+    log_info "Write: sudo dd if=${IMAGE_REL} of=/dev/sdX bs=4M status=progress conv=fsync"
 fi
 
 log_info ""
 log_info "Boot: DIP switches all down (SNFI -> SD), card in the slot, console 115200 8n1."
 log_info "BootROM -> BL2 (bl2 partition) -> FIP (fip partition: BL31 + BL33) -> UEFI."
 log_info "Partitions for the OS (ESP, root) go into the free space after sector 47104."
-log_success "Image ready: output/images/${IMAGE_NAME}"
+log_success "Image ready: ${IMAGE_REL}"

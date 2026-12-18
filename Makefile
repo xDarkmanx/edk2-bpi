@@ -94,11 +94,13 @@ fetch-all: atf-fetch edk2-fetch
 	@echo "  make atf-patches-apply-safe edk2-patches-apply-safe   # once after fetch"
 	@echo "  make uefi-image                                        # build (needs make docker-build)"
 
+# ATF_COMMIT/ATF_BRANCH/EDK2_COMMIT/EDK2_COMMIT on the make command line select another
+# pin for one build without editing configs/ (A/B tests on the board)
 atf-fetch:
-	@$(HOST_RUN)/fetch.sh atf
+	@ATF_COMMIT="$(ATF_COMMIT)" ATF_BRANCH="$(ATF_BRANCH)" $(HOST_RUN)/fetch.sh atf
 
 edk2-fetch:
-	@$(HOST_RUN)/fetch.sh edk2
+	@EDK2_COMMIT="$(EDK2_COMMIT)" EDK2_BRANCH="$(EDK2_BRANCH)" $(HOST_RUN)/fetch.sh edk2
 
 atf-info:
 	@$(HOST_RUN)/source-info.sh atf

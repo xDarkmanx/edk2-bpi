@@ -63,12 +63,20 @@ load_source_config() {
     [ -f "${conf}" ] || log_error "Source config not found: ${conf}"
     local upper
     upper="$(echo "${comp}" | tr '[:lower:]' '[:upper:]')"
+    # A pin given in the environment overrides the config, for a build with
+    # another commit without editing the file:
+    #   make uefi-image ATF_COMMIT=<sha> ATF_BRANCH=<branch>
+    # The values are taken before the config is sourced.
+    local v_repo="${upper}_REPO" v_branch="${upper}_BRANCH" v_commit="${upper}_COMMIT"
+    local o_repo="${!v_repo:-}" o_branch="${!v_branch:-}" o_commit="${!v_commit:-}"
     # shellcheck source=/dev/null
     source "${conf}"
-    local v_repo="${upper}_REPO" v_branch="${upper}_BRANCH" v_commit="${upper}_COMMIT"
     REPO="${!v_repo}"
     BRANCH="${!v_branch}"
     COMMIT="${!v_commit}"
+    [ -n "${o_repo}" ] && REPO="${o_repo}"
+    [ -n "${o_branch}" ] && BRANCH="${o_branch}"
+    [ -n "${o_commit}" ] && { COMMIT="${o_commit}"; log_info "  pin overridden from the command line: ${COMMIT}"; }
     # Optional <COMP>_DIR in the config names the directory instead of <comp>
     local v_dir="${upper}_DIR"
     DEST="${SOURCES_DIR}/${!v_dir:-$comp}"

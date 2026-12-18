@@ -58,6 +58,14 @@ log_info "  dir:    ${DEST}"
 if [ -d "${DEST}/.git" ]; then
     cd "${DEST}"
     git remote set-url origin "${REPO}"
+    # The tree carries the project patches (see apply-patches.sh). When the pin
+    # changes they would block the checkout; drop them, the build re-applies them
+    # on the new commit (make <comp>-build depends on <comp>-patches-apply).
+    if [ "$(git rev-parse HEAD)" != "${COMMIT}" ]; then
+        log_info "Switching pin: dropping applied patches"
+        git checkout --quiet -- .
+        git clean -fdq
+    fi
 else
     rm -rf "${DEST}"
     mkdir -p "${DEST}"
