@@ -1,0 +1,48 @@
+<div
+  class="window bg-white rounded-md shadow-xl overflow-hidden flex flex-col"
+  [class]="wSize()"
+  [style.left.px]="left()"
+  [style.top.px]="top()"
+  [style.z-index]="zIndex()"
+  cdkDrag
+  (cdkDragEnded)="onDragEnd($event)"
+>
+  <!-- 1. HEADER (общий) -->
+  <div
+    class="flex items-center justify-between px-3 py-2 bg-blue-600 text-white rounded-t-md cursor-move select-none"
+    cdkDragHandle
+  >
+    <div class="font-semibold tracking-wide truncate">{{ title() }}</div>
+
+    @if (actionsTpl) {
+      <ng-container *ngTemplateOutlet="actionsTpl"></ng-container>
+    }
+
+    @if (wClose()) {
+      <button
+        class="w-5 h-5 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 rounded-md transition"
+        (click)="onClose()"
+        type="button"
+      >
+        <fa-icon [icon]="['fas', 'xmark']" size="sm" />
+      </button>
+    }
+  </div>
+
+  <!-- 2. CONTENT / TABS (режим переключается здесь) -->
+  @switch (wMode()) {
+    @case ('legacy') {
+      <afr-window-legacy [contentTpl]="contentTpl" />
+    }
+    @case ('tabs') {
+      <afr-window-tabs [tabs]="winTabs" (tabChange)="onTabSelect($event)" />
+    }
+  }
+
+  <!-- 3. FOOTER / ACTIONS (теперь в главном компоненте) -->
+  @if (actionTpl) {
+    <div class="px-3 pb-3 bg-white border-t border-slate-100 flex-shrink-0">
+      <ng-container *ngTemplateOutlet="actionTpl"></ng-container>
+    </div>
+  }
+</div>

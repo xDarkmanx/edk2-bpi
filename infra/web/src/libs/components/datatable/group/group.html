@@ -1,0 +1,83 @@
+<div
+  class="h-full overflow-y-auto hide-scrollbar"
+>
+  @for (group of ds; track $index) {
+    <div
+      class="flex justify-between items-center font-semibold tracking-wider px-2 py-1 bg-blue-500 text-white mb-1 text-sm"
+    >
+      <div>
+        <span
+          class="mr-1"
+        >
+          <fa-icon
+            [icon]="['fas', group.isCollapse ? 'chevron-down' : 'chevron-up']"
+            (click)="doCollapseGroup($index)"
+          ></fa-icon>
+        </span>
+        <span>{{ group.tag }}</span>
+      </div>
+      <div>
+        {{ group.items.length }} Record's
+      </div>
+    </div>
+    <div
+      [class.hidden]="group.isCollapse"
+    >
+      <ng-container #tblGroups></ng-container>
+    </div>
+  }
+</div>
+<ng-template #tblRow let-row="row">
+  <div
+    class="group grid"
+    [style.grid-template-columns]="tblBodyStyle()"
+    (click)="doSelChange(row)"
+  >
+    @for(col of columns(); track col.uid) {
+      @if (col.cTpl) {
+        <div
+          class="border-b border-l border-b-slate-300 border-l-slate-300 flex items-center tracking-wider text-sm px-2 py-1 overflow-hidden"
+          [ngClass]="doSelect() ? 'group-hover:bg-gray-100' : ''"
+          [class.bg-gray-200]="doSelect() && row === currSel"
+          [class.font-semibold]="doSelect() && row === currSel"
+          [class.cursor-pointer]="doSelect()"
+          [class.relative]="$last && (row['deleted'] || row['edited'] || row['added'])"
+        >
+          <ng-container
+            *ngTemplateOutlet="col.cTpl; context: {row: row, $implicit: row[col.field()]}"
+          >
+          </ng-container>
+          @if ($last && (row['deleted'] || row['edited'] || row['added'])) {
+            <div
+              class="absolute top-0 right-0 w-0 h-0 border-l-[8px] border-b-[8px] border-l-transparent border-b-transparent border-t-[8px]"
+              [class.border-t-red-500]="row['deleted']"
+              [class.border-t-green-500]="row['added']"
+              [class.border-t-yellow-500]="row['edited']"
+            ></div>
+          }
+        </div>
+      }
+      @else {
+        <div
+          class="border-b border-l border-b-slate-300 border-l-slate-300 flex items-center tracking-wider text-sm px-2 py-1 overflow-hidden"
+          [ngClass]="doSelect() ? 'group-hover:bg-gray-100' : ''"
+          [class.bg-gray-200]="doSelect() && row === currSel"
+          [class.font-semibold]="doSelect() && row === currSel"
+          [class.cursor-pointer]="doSelect()"
+          [class.relative]="$last && (row['deleted'] || row['edited'] || row['added'])"
+        >
+          <p class="line-clamp-1 flex-1">{{ row[col.field()] }}</p>
+          @if ($last && (row['deleted'] || row['edited'] || row['added'])) {
+            <div
+              class="absolute top-0 right-0 w-0 h-0 border-l-[8px] border-b-[8px] border-l-transparent border-b-transparent border-t-[8px]"
+              [class.border-t-red-500]="row['deleted']"
+              [class.border-t-green-500]="row['added']"
+              [class.border-t-yellow-500]="row['edited']"
+            ></div>
+          }
+        </div>
+      }
+    }
+  </div>
+</ng-template>
+

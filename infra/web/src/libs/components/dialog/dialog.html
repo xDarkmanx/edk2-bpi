@@ -1,0 +1,49 @@
+<dialog
+  class="m-auto bg-transparent overflow-visible outline-none focus:outline-none focus-visible:outline-none"
+  [ngClass]="dSize"
+  [open]="isOpen()"
+  (close)="dClose.emit()"
+  #dialog
+>
+  <div
+    class="grid bg-blue-600 shadow-xl rounded-md text-sm"
+    [class]="dSize()"
+    [ngClass]="{
+      'grid-rows-[auto_1fr]': !dAction,
+      'grid-rows-[auto_1fr_auto]': dAction
+    }"
+  >
+    <!-- Header -->
+    @if (afrDHeader()) {
+      <div class="py-1 px-3 w-full">
+        <ng-content select="[afrDHeader]"></ng-content>
+      </div>
+    } @else {
+      <div class="flex items-center justify-between py-1 px-3 w-full">
+        <div class="font-semibold text-white tracking-wide">
+          {{ dTitle() }}
+        </div>
+        @if (btnClose()) {
+          <div
+            class="flex items-center justify-center w-4 h-4 text-xs text-white cursor-pointer"
+            (click)="close()"
+          >
+            <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+          </div>
+        }
+      </div>
+    }
+
+    <!-- Body -->
+    <div class="rounded-t-md bg-white px-2 py-1">
+      <ng-content select="[afrDBody]"></ng-content>
+    </div>
+
+    <!-- Actions -->
+    @if (dAction()) {
+      <div class="rounded-b-md bg-white px-2 py-1 w-full">
+        <ng-content select="[afrDAcct]"></ng-content>
+      </div>
+    }
+  </div>
+</dialog>

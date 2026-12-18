@@ -1,0 +1,75 @@
+<!-- SM -->
+@if (tSize() === 'sm') {
+  <div class="relative inline-block w-8 h-5">
+    <input
+      [id]="id()"
+      type="checkbox"
+      class="peer appearance-none w-8 h-5 bg-gray-300 rounded-full cursor-pointer disabled:cursor-not-allowed transition-colors duration-300"
+      [class]="getTrackColorClasses()"
+      [disabled]="isDisabled()"
+      [checked]="state()"
+      (change)="onToggle($event)"
+    />
+    <label
+      [for]="id()"
+      class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full border border-slate-300 shadow-sm
+        transition-transform duration-300 peer-checked:translate-x-3"
+      [class]="getKnobBorderClasses()"
+      [class.opacity-50]="isDisabled()"
+      [class.cursor-pointer]="!isDisabled()"
+      [class.cursor-not-allowed]="isDisabled()"
+    >
+    </label>
+  </div>
+}
+
+<!-- MD -->
+@if (tSize() === 'md') {
+  <div class="relative inline-block w-10 h-6">
+    <input
+      [id]="id()"
+      type="checkbox"
+      class="peer appearance-none w-10 h-6 bg-gray-300 rounded-full cursor-pointer disabled:cursor-not-allowed transition-colors duration-300"
+      [class]="getTrackColorClasses()"
+      [disabled]="isDisabled()"
+      [checked]="state()"
+      (change)="onToggle($event)"
+    />
+    <label
+      [for]="id()"
+      class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full border border-slate-300 shadow-sm
+        transition-transform duration-300 peer-checked:translate-x-4"
+      [class]="getKnobBorderClasses()"
+      [class.opacity-50]="isDisabled()"
+      [class.cursor-not-allowed]="isDisabled()"
+      [class.cursor-pointer]="!isDisabled()"
+      [class.cursor-not-allowed]="isDisabled()"
+    >
+    </label>
+  </div>
+}
+
+<!-- LG -->
+@if (tSize() === 'lg') {
+  <div class="relative inline-block w-12 h-7">
+    <input
+      [id]="id()"
+      type="checkbox"
+      class="peer appearance-none w-12 h-7 bg-gray-300 rounded-full cursor-pointer disabled:cursor-not-allowed transition-colors duration-300"
+      [class]="getTrackColorClasses()"
+      [disabled]="isDisabled()"
+      [checked]="state()"
+      (change)="onToggle($event)"
+    />
+    <label
+      [for]="id()"
+      class="absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full border border-gray-300 shadow-sm
+        transition-transform duration-300 peer-checked:translate-x-5"
+      [class]="getKnobBorderClasses()"
+      [class.opacity-50]="isDisabled()"
+      [class.cursor-pointer]="!isDisabled()"
+      [class.cursor-not-allowed]="isDisabled()"
+    >
+    </label>
+  </div>
+}

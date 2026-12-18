@@ -1,0 +1,7 @@
+@for (seg of segments(); track $index) {
+  @if (seg.issueRef) {
+    <a [routerLink]="issueLink(seg.issueRef)" class="pl-3 font-medium text-sky-600 hover:underline" [textContent]="seg.text"></a>
+  } @else {
+    <span [textContent]="seg.text"></span>
+  }
+}

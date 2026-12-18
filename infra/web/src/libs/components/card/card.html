@@ -1,0 +1,15 @@
+<div
+  class="flex flex-col rounded-md shadow-lg"
+  [class]="cStyle()"
+>
+  <div class="flex text-sm font-bold tracking-wider text-white w-full">
+    @if(cTitleTpl) {
+      <ng-template [ngTemplateOutlet]="cTitleTpl"></ng-template>
+    } @else {
+      {{ cTitle() }}
+    }
+  </div>
+  <div class="w-full h-full rounded-md bg-white">
+    <ng-template [ngTemplateOutlet]="cBodyTpl"></ng-template>
+  </div>
+</div>

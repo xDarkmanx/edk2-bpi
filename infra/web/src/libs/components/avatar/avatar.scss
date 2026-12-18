@@ -1,0 +1,6 @@
+@reference "tailwindcss";
+
+:host {
+  @apply contents;
+  @apply rounded-full;
+}

@@ -1,0 +1,61 @@
+<div
+  class="relative w-full"
+  [ngClass]="iStyle()"
+>
+  @if (wLabel() && iLabelType() === 'static') {
+    <label [for]="id()" class="text-sm text-gray-dark pl-3 tracking-wider font-semibold">
+      {{ iLabel() }}
+    </label>
+  }
+
+  @if (prependIcon()) {
+    <button
+      type="button"
+      class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 peer-focus:text-slate-800
+            transition-colors duration-200 z-10 cursor-pointer focus:outline-none"
+      (click)="prependClick.emit($event)"
+    >
+      <fa-icon [icon]="prependIcon()!" size="sm" />
+    </button>
+  }
+
+  <input
+    [id]="id()"
+    [type]="iType()"
+    [value]="value ?? ''"
+    (input)="onInput($any($event.target).value)"
+    (blur)="markAsTouched()"
+    [name]="id()"
+    [attr.placeholder]="iLabelType() === 'static' ? placeholder() : ' '"
+    [disabled]="isDisabled"
+    class="text-gray-dark border-2 peer tracking-wider block w-full appearance-none rounded-md border-slate-500 px-2 py-1 text-sm focus:border-slate-800 focus:outline-none focus:ring-0"
+    placeholder=""
+  />
+
+  @if (appendIcon()) {
+    <button
+      type="button"
+      class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 peer-focus:text-slate-800
+            transition-colors duration-200 z-10 cursor-pointer focus:outline-none"
+      (click)="appendClick.emit($event)"
+    >
+      <fa-icon [icon]="appendIcon()!" size="sm" />
+    </button>
+  }
+
+  @if (wLabel() && iLabelType() === 'floating') {
+    <label
+      [for]="id()"
+      class="absolute top-2 left-3 px-1 tracking-wider font-semibold text-xs text-slate-500 peer-focus:text-slate-800 bg-white duration-300 transform -translate-y-4
+            transparent peer-placeholder-shown:translate-y-0 peer-focus:-translate-y-4 peer-focus:px-2 peer-focus:text-gray-dark peer-focus:transparent"
+    >
+      {{ iLabel() }}
+    </label>
+  }
+
+  @if (errorMessage) {
+    <span class="absolute text-xs -bottom-2 px-1 text-red-700 bg-white right-4">
+      {{ errorMessage }}
+    </span>
+  }
+</div>

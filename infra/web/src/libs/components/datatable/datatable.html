@@ -1,0 +1,134 @@
+<div
+  class="h-full grid gap-1"
+  [ngClass]="{
+    'grid-rows-[auto_1fr]': !dtPagination,
+    'grid-rows-[auto_1fr_auto]': dtPagination
+  }"
+>
+  <div
+    class="grid"
+    [style.grid-template-columns]="getColsWidthStyle"
+    cdkDropList
+    (cdkDropListDropped)="onColumnDrop($event)"
+    cdkDropListOrientation="horizontal"
+  >
+  @for(col of displayCols(); track col.uid; let first = $first) {
+    <div
+      class="relative"
+      cdkDrag
+    >
+      @if (col.hTpl) {
+        <ng-container
+          *ngTemplateOutlet="col.hTpl; context: { $implicit: col, field: col.field() }">
+        </ng-container>
+      } @else {
+        <div class="tableHeaderCell text-black tracking-wider
+          {{ first ? 'tableHeaderCell_first' : '' }}
+          text-sm py-1 px-2">
+          {{ col.dthName() }}
+        </div>
+      }
+        @if (col.sortable()) {
+          @if (getSortPriority(col.field()) > 0) {
+            <div class="absolute top-2.5 left-2">
+              <span class="bg-blue-600 text-white rounded-full w-4 h-4 flex items-center justify-center text-xs">
+                {{ getSortPriority(col.field()) }}
+              </span>
+            </div>
+          }
+
+          <span
+            class="absolute right-2 top-2.5 cursor-pointer"
+            [class]="col.sortIconColor() || 'text-black'"
+            (click)="onSort(col)"
+          >
+            @if (!getSortDirection(col.field())) {
+              <svg
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                width="16"
+                height="16">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path>
+              </svg>
+            }
+            @if (getSortDirection(col.field()) === 'asc') {
+              <svg
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                width="16"
+                height="16">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path>
+              </svg>
+            }
+            @if (getSortDirection(col.field()) === 'desc') {
+              <svg
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                width="16"
+                height="16">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+              </svg>
+            }
+          </span>
+          }
+      </div>
+    }
+  </div>
+  <div class="h-full">
+    @if (dtType() === 'legacy') {
+      <afr-datatable-legacy
+        [tblBodyStyle]="getColsWidthStyle"
+        [columns]="displayCols()"
+        [data]="ds()"
+        [doSelect]="doSelect()"
+        (selChange)="doSelChange($event)"
+      >
+      </afr-datatable-legacy>
+    }
+    @if (dtType() === 'group') {
+      <afr-datatable-group
+        [tblBodyStyle]="getColsWidthStyle"
+        [columns]="displayCols()"
+        [data]="ds()"
+        [gTag]="gTag()"
+        [doSelect]="doSelect()"
+        (selChange)="doSelChange($event)"
+      ></afr-datatable-group>
+    }
+    <!-- @if (dtType === 'tree') {
+      <afr-datatable-tree></afr-datatable-tree>
+    } -->
+  </div>
+  @if (dtPagination() && dtType() !== 'tree') {
+    <div class="h-full w-full grid grid-cols-[1fr_auto] gap-1 items-center">
+      <div class="flex justify-start gap-1 pl-2 mr-auto">
+        <div class="text-xs font-bold tracking-wider flex items-center">{{ i18n.t('pagination.per_page') }}</div>
+        <div class="max-w-16">
+          <afr-select
+            id="paginator"
+            bindLabel="label"
+            bindValue="size"
+            [items]="pSize"
+            [isSearcheable]="false"
+            [wLabel]="false"
+            [ngModel]="currentPageSize()"
+            (ngModelChange)="doPageSizeChange($event)"
+            [sPopupPos]="'top'"
+            sStyle="text-xs"
+          />
+        </div>
+        <div class="text-xs font-bold tracking-wider flex items-center">{{ i18n.t('pagination.items') }}: {{ dtTotal() }}</div>
+      </div>
+      <div class="text-xs font-bold tracking-wider flex items-center justify-end gap-1 pr-2">
+        <span class="cursor-pointer" (click)="doPageChange('first')"><fa-icon [icon]="['fas','angles-left']"></fa-icon></span>
+        <span class="cursor-pointer text-sm" (click)="doPageChange('prev')"><fa-icon [icon]="['fas','angle-left']"></fa-icon></span>
+        <span class="text-sm py-0.5 px-1.5 border border-slate-400">{{ currentPage() }} / {{ dtTotalPages() }}</span>
+        <span class="cursor-pointer text-sm" (click)="doPageChange('next')"><fa-icon [icon]="['fas','angle-right']"></fa-icon></span>
+        <span class="cursor-pointer" (click)="doPageChange('last')"><fa-icon [icon]="['fas','angles-right']"></fa-icon></span>
+      </div>
+    </div>
+  }
+</div>

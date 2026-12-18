@@ -1,0 +1,38 @@
+<div class="overflow-hidden rounded-md border border-slate-400 bg-white">
+  @if (wHeader()) {
+    <div class="border-b border-slate-200 bg-slate-200 px-4 py-2">
+      <div class="flex min-w-0 items-center justify-between gap-2">
+        <div class="flex min-w-0 items-center gap-2">
+          <!-- Кастомная шапка (напр. latest-commit) имеет приоритет над дефолтной -->
+          <ng-content select="[afrPHeaderBody]" />
+          @if (!headerBody()) {
+            @if (pIcon(); as icon) {
+              <fa-icon [icon]="icon" class="text-xs text-slate-500" />
+            }
+            <span class="min-w-0 truncate text-sm font-medium text-slate-700">{{ pLabel() }}</span>
+            @if (isProcess()) {
+              <fa-icon [icon]="['fas', 'gear']" class="animate-spin text-xs text-slate-500" title="Loading…" />
+            }
+          }
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+          <ng-content select="[afrPHeaderAction]" />
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (wToolbarTop()) {
+    <div class="flex w-full items-center justify-between gap-2 border-b border-slate-100 bg-white px-3 py-2">
+      <ng-content select="[afrPToolbarTop]" />
+    </div>
+  }
+
+  <ng-content select="[afrPBody]" />
+
+  @if (wToolbarBottom()) {
+    <div class="flex w-full items-center justify-between gap-2 border-t border-slate-100 bg-white px-3 py-2">
+      <ng-content select="[afrPToolbarBottom]" />
+    </div>
+  }
+</div>

@@ -1,0 +1,82 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+/* Корень шаблона на всю высоту области контента */
+:host > .flex {
+  height: 100%;
+}
+
+/* Панель — flex-колонка на всю высоту; скролл и паддинги — внутри afr-datatable */
+:host afr-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+
+  ::ng-deep > div:first-child {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.pkg-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px;
+}
+
+/* Кит-дататейбл: 1fr-строка без minmax(0,…) растёт от контента и клиппится
+   карточкой — зажимаем трек, чтобы заработал внутренний overflow-y-auto */
+.pkg-body ::ng-deep afr-datatable > div:first-child {
+  grid-template-rows: auto minmax(0, 1fr) !important;
+}
+
+.search {
+  width: 17rem;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  padding: 7px 12px;
+  font-size: 13px;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.search:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+}
+
+.state-text {
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: #94a3b8;
+}
+
+.state-error {
+  color: #dc2626;
+}
+
+.name {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.icon-btn {
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  padding: 4px 7px;
+  cursor: pointer;
+  color: #94a3b8;
+  transition: background 0.15s, color 0.15s;
+}
+
+.icon-btn.danger:hover {
+  background: #fef2f2;
+  color: #dc2626;
+}

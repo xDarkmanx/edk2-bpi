@@ -1,0 +1,26 @@
+/* To learn more about Typescript configuration file: https://www.typescriptlang.org/docs/handbook/tsconfig-json.html. */
+/* To learn more about Angular compiler options: https://angular.dev/reference/configs/angular-compiler-options. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/app",
+    "rootDir": "./src",
+    "types": [],
+    "paths": {
+      "@afr/common": ["./src/libs/common/index.ts"],
+      "@afr/components": ["./src/libs/components/index.ts"],
+      "@afr/validators": ["./src/libs/validators/index.ts"],
+      "@afr/store": ["./src/libs/store/index.ts"],
+      "@afr/pipe": ["./src/libs/pipes/index.ts"],
+      "@afr/environment": ["./src/libs/environment/index.ts"],
+      "@afr/mask": ["./src/libs/mask/index.ts"],
+      "@afr/i18n": ["./src/libs/i18n/index.ts"]
+    }
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "src/**/*.spec.ts"
+  ]
+}

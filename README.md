@@ -142,4 +142,5 @@ How to add or update a patch — [docs/development.md](docs/development.md).
 BSD-2-Clause-Patent — the same as EDK2 and TF-A ([LICENSE](LICENSE)). Files carried over
 from the Linux kernel (the board DTS) keep their dual license `GPL-2.0-only OR MIT`;
 the MIT option is used. The EDK2 patches are formatted for submission to tianocore
-(which requires BSD-2-Clause-Patent).
+(which requires BSD-2-Clause-Patent). The `infra/` directory (aptly repository server,
+gateway and panel) is MIT-licensed, see [infra/LICENSE](infra/LICENSE).

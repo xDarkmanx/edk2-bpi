@@ -1,0 +1,38 @@
+@if (iLink(); as link) {
+  <a
+    [ngClass]="itemClasses()"
+    [routerLink]="link"
+    role="menuitem"
+    tabindex="-1"
+    [class.pointer-events-none]="disabled()"
+  >
+    @if (iIcon(); as icon) {
+      <fa-icon [icon]="icon" class="w-4 text-slate-400"></fa-icon>
+    } @else {
+      <span class="w-4"></span>
+    }
+    <span class="min-w-0 flex-1 truncate">{{ iText() }}</span>
+    @if (iBadge() !== '') {
+      <span class="ml-auto rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">{{ iBadge() }}</span>
+    }
+  </a>
+} @else {
+  <button
+    type="button"
+    [ngClass]="itemClasses()"
+    [disabled]="disabled()"
+    role="menuitem"
+    tabindex="-1"
+    (click)="onItemClick($event)"
+  >
+    @if (iIcon(); as icon) {
+      <fa-icon [icon]="icon" class="w-4 text-slate-400"></fa-icon>
+    } @else {
+      <span class="w-4"></span>
+    }
+    <span class="min-w-0 flex-1 truncate">{{ iText() }}</span>
+    @if (iBadge() !== '') {
+      <span class="ml-auto rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">{{ iBadge() }}</span>
+    }
+  </button>
+}

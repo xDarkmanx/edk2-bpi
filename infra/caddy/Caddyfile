@@ -1,0 +1,58 @@
+{
+	# Авто-HTTPS только когда SITE_ADDRESS задан доменом; иначе — HTTP.
+	email {$ACME_EMAIL:admin@localhost}
+}
+
+{$SITE_ADDRESS::80} {
+
+	encode zstd gzip
+
+	# ── API гейтвея: панель ходит сюда ────────────────────────
+	handle /api/* {
+		reverse_proxy backend:8081
+	}
+
+	# ── apt-репозиторий: public/ из тома aptly ────────────────
+	# sources.list: deb [signed-by=…] https://<host>/repo trixie main
+
+	# .deb-файлы неизменны — кэш на год.
+	# handle_path не принимает именованный матчер — срезаем /repo вручную.
+	@pool path /repo/pool/*
+	handle @pool {
+		root * /srv/repo
+		uri strip_prefix /repo
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server browse
+	}
+
+	# Release/Packages — живые метаданные, короткий кэш; browse — листинг для людей
+	handle_path /repo/* {
+		root * /srv/repo
+		header Cache-Control "public, max-age=300"
+		file_server browse
+	}
+
+	# ── Статика панели (SPA) ──────────────────────────────────
+	# Скрытые файлы (сканеры ищут .env/.git) — честный 404, а не SPA-fallback
+	@dotfiles path /.*
+	handle @dotfiles {
+		respond 404
+	}
+
+	handle {
+		root * /srv/panel
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	log {
+		output stdout
+	}
+}

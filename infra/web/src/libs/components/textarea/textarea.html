@@ -1,0 +1,37 @@
+<div class="relative">
+  <!-- Static Label -->
+  @if (iLabelType() === 'static') {
+    <label [for]="id()" class="text-sm text-gray-dark pl-3 tracking-wider font-semibold">
+      {{ iLabel() }}
+    </label>
+  }
+
+  <!-- Textarea -->
+  <textarea
+    [id]="id()"
+    [value]="value()"
+    [placeholder]="placeholder()"
+    [rows]="rows()"
+    [disabled]="isDisabled()"
+    (input)="onInput($event)"
+    (focus)="onFocus()"
+    (blur)="onBlur()"
+    class="peer w-full px-2 pt-1 pb-3 text-sm border border-2 border-slate-500 rounded-md
+          bg-white focus:outline-none focus:border-slate-800
+          resize-y transition disabled:bg-slate-100 disabled:cursor-not-allowed"
+  ></textarea>
+
+  <!-- Floating Label -->
+  @if (iLabelType() === 'floating') {
+    <label
+      [for]="id()"
+      class="absolute left-3 top-2 px-1 tracking-wider font-semibold text-xs text-slate-500
+            bg-white transition-all duration-300 pointer-events-none select-none"
+      [class.-translate-y-4]="isFilled() || isFocused()"
+      [class.px-2]="isFocused()"
+      [class.text-slate-800]="isFocused()"
+    >
+      {{ iLabel() }}
+    </label>
+  }
+</div>

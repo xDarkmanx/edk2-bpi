@@ -1,0 +1,90 @@
+<div class="flex flex-col gap-4">
+
+  <afr-panel pLabel="Загрузка пакетов">
+    <div afrPHeaderAction class="flex items-center gap-2">
+      <select class="repo-select" (change)="onRepoChange($event)">
+        <option value="" disabled [selected]="!vm.selectedRepo()">— репозиторий —</option>
+        @for (r of reposVm.state().items; track r.Name) {
+          <option [value]="r.Name" [selected]="vm.selectedRepo() === r.Name">{{ r.Name }}</option>
+        }
+      </select>
+    </div>
+
+    <div afrPBody class="flex flex-col gap-4 p-5">
+
+      <div
+        class="dropzone"
+        [class.active]="dragActive()"
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave($event)"
+        (drop)="onDrop($event)"
+        (click)="fileInput.click()"
+        role="button"
+        tabindex="0"
+      >
+        <div class="dz-inner">
+          <span class="dz-icon mono">.deb</span>
+          <div class="dz-title">Перетащите пакеты сюда</div>
+          <div class="dz-sub">или нажмите для выбора файлов · .deb, .dsc, .udeb, .changes</div>
+        </div>
+        <input #fileInput type="file" multiple class="hidden" (change)="onFileInput($event)" />
+      </div>
+
+      @if (vm.state().queue.length > 0) {
+        <div class="queue">
+          @for (q of vm.state().queue; track q.name) {
+            <div class="q-row">
+              <span class="q-name mono">{{ q.name }}</span>
+              <div class="q-bar">
+                <div
+                  class="q-fill"
+                  [class.err]="q.status === 'error'"
+                  [style.width.%]="q.progress"
+                ></div>
+              </div>
+              <span class="q-status mono">
+                {{ q.status === 'error' ? 'ошибка' : q.progress + '%' }}
+              </span>
+            </div>
+          }
+        </div>
+      }
+
+    </div>
+  </afr-panel>
+
+  <afr-panel pLabel="Загруженные файлы" [isProcess]="vm.state().loading">
+    <div afrPBody class="files-body">
+      @if (vm.state().dirs.length === 0) {
+        <div class="state-text">Файлов нет — загрузите пакеты выше.</div>
+      } @else {
+        @for (dir of vm.state().dirs; track dir.Name) {
+          <div class="dir">
+            <div class="dir-name mono">// {{ dir.Name }}</div>
+            @for (file of dir.Files; track file) {
+              <div class="file-row">
+                <span class="file-name mono">{{ file }}</span>
+                <div class="file-actions">
+                  <afr-button
+                    bText="→ в репозиторий"
+                    bColor="green"
+                    [wIcon]="false"
+                    [disabled]="!vm.selectedRepo()"
+                    (bClick)="vm.addToRepo(dir.Name, file)"
+                  />
+                  <button
+                    type="button"
+                    class="icon-btn danger"
+                    (click)="vm.removeUploaded(dir.Name, file)"
+                    title="Удалить файл"
+                  >&#128465;</button>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+  </afr-panel>
+
+</div>

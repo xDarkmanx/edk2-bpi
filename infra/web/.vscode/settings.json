@@ -1,0 +1,32 @@
+{
+  "editor.formatOnSave": true,
+  "editor.tabSize": 2,
+  "editor.insertSpaces": true,
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "files.watcherExclude": {
+    "**/dist/**": true,
+    "**/node_modules/**": true
+  },
+  "search.exclude": {
+    "**/dist/**": true,
+    "**/node_modules/**": true
+  },
+  "css.customData": [".vscode/tailwind.json"],
+
+  "[typescript]": { "editor.tabSize": 2, "editor.insertSpaces": true },
+  "[javascript]": { "editor.tabSize": 2, "editor.insertSpaces": true },
+  "[html]": { "editor.tabSize": 2, "editor.insertSpaces": true },
+  "[scss]": { "editor.tabSize": 2, "editor.insertSpaces": true },
+  "[css]": { "editor.tabSize": 2, "editor.insertSpaces": true },
+  "[json]": { "editor.tabSize": 2, "editor.insertSpaces": true },
+  "[jsonc]": { "editor.tabSize": 2, "editor.insertSpaces": true },
+  "[markdown]": {
+    "editor.wordWrap": "on",
+    "files.trimTrailingWhitespace": false
+  },
+
+  "typescript.updateImportsOnFileMove.enabled": "always",
+  "eslint.useFlatConfig": true
+}

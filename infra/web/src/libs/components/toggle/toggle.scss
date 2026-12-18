@@ -1,0 +1,61 @@
+@reference "tailwindcss";
+
+:host {
+  @apply contents;
+}
+
+.afr-track-red:checked     { @apply bg-red-600; }
+.afr-track-orange:checked  { @apply bg-orange-500; }
+.afr-track-amber:checked   { @apply bg-amber-500; }
+.afr-track-yellow:checked  { @apply bg-yellow-400; }
+.afr-track-lime:checked    { @apply bg-lime-500; }
+.afr-track-green:checked   { @apply bg-green-600; }
+.afr-track-emerald:checked { @apply bg-emerald-500; }
+.afr-track-teal:checked    { @apply bg-teal-500; }
+.afr-track-cyan:checked    { @apply bg-cyan-500; }
+.afr-track-sky:checked     { @apply bg-sky-500; }
+.afr-track-blue:checked    { @apply bg-blue-500; }
+.afr-track-indigo:checked  { @apply bg-indigo-500; }
+.afr-track-violet:checked  { @apply bg-violet-500; }
+.afr-track-purple:checked  { @apply bg-purple-500; }
+.afr-track-fuchsia:checked { @apply bg-fuchsia-500; }
+.afr-track-pink:checked    { @apply bg-pink-500; }
+.afr-track-rose:checked    { @apply bg-rose-500; }
+.afr-track-slate:checked   { @apply bg-slate-500; }
+.afr-track-gray:checked    { @apply bg-gray-500; }
+.afr-track-zinc:checked    { @apply bg-zinc-500; }
+.afr-track-neutral:checked { @apply bg-neutral-500; }
+.afr-track-stone:checked   { @apply bg-stone-500; }
+.afr-track-taupe:checked   { @apply bg-taupe-400; }
+.afr-track-mauve:checked   { @apply bg-mauve-400; }
+.afr-track-mist:checked    { @apply bg-mist-400; }
+.afr-track-olive:checked   { @apply bg-olive-400; }
+.afr-track-disabled:checked { @apply bg-gray-300; }
+
+.peer:checked ~ .afr-knob-red     { @apply border-red-600; }
+.peer:checked ~ .afr-knob-orange  { @apply border-orange-500; }
+.peer:checked ~ .afr-knob-amber   { @apply border-amber-500; }
+.peer:checked ~ .afr-knob-yellow  { @apply border-yellow-400; }
+.peer:checked ~ .afr-knob-lime    { @apply border-lime-500; }
+.peer:checked ~ .afr-knob-green   { @apply border-green-600; }
+.peer:checked ~ .afr-knob-emerald { @apply border-emerald-500; }
+.peer:checked ~ .afr-knob-teal    { @apply border-teal-500; }
+.peer:checked ~ .afr-knob-cyan    { @apply border-cyan-500; }
+.peer:checked ~ .afr-knob-sky     { @apply border-sky-500; }
+.peer:checked ~ .afr-knob-blue    { @apply border-blue-500; }
+.peer:checked ~ .afr-knob-indigo  { @apply border-indigo-500; }
+.peer:checked ~ .afr-knob-violet  { @apply border-violet-500; }
+.peer:checked ~ .afr-knob-purple  { @apply border-purple-500; }
+.peer:checked ~ .afr-knob-fuchsia { @apply border-fuchsia-500; }
+.peer:checked ~ .afr-knob-pink    { @apply border-pink-500; }
+.peer:checked ~ .afr-knob-rose    { @apply border-rose-500; }
+.peer:checked ~ .afr-knob-slate   { @apply border-slate-500; }
+.peer:checked ~ .afr-knob-gray    { @apply border-gray-500; }
+.peer:checked ~ .afr-knob-zinc    { @apply border-zinc-500; }
+.peer:checked ~ .afr-knob-neutral { @apply border-neutral-500; }
+.peer:checked ~ .afr-knob-stone   { @apply border-stone-500; }
+.peer:checked ~ .afr-knob-taupe   { @apply border-taupe-400; }
+.peer:checked ~ .afr-knob-mauve   { @apply border-mauve-400; }
+.peer:checked ~ .afr-knob-mist    { @apply border-mist-400; }
+.peer:checked ~ .afr-knob-olive   { @apply border-olive-400; }
+.peer:checked ~ .afr-knob-disabled { @apply border-gray-300; }

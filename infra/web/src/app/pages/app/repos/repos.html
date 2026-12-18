@@ -1,0 +1,103 @@
+<div class="page-col">
+
+  <afr-panel pLabel="Репозитории" [isProcess]="vm.state().loading">
+    <div afrPHeaderAction class="flex items-center gap-2">
+      <input
+        type="text"
+        class="search"
+        placeholder="Поиск: имя, комментарий, distribution…"
+        [value]="vm.search()"
+        (input)="vm.search.set(inputValue($event))"
+      />
+      <afr-button bText="Создать" bColor="green" [wIcon]="false" (bClick)="openCreate()" />
+    </div>
+
+    <div afrPBody class="repo-body">
+      @if (vm.state().loading && vm.state().items.length === 0) {
+        <div class="state-text">Загрузка…</div>
+      } @else if (vm.state().error; as err) {
+        <div class="state-text state-error">{{ err }}</div>
+      } @else if (vm.state().items.length === 0) {
+        <div class="state-text border-dashed">Репозиториев нет — создайте первый.</div>
+      } @else {
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          @for (repo of vm.state().items; track repo.Name) {
+            <div
+              class="group cursor-pointer rounded-md border border-slate-200 bg-white px-3 py-2.5 transition hover:border-sky-300 hover:shadow-sm"
+              (click)="open(repo.Name)"
+            >
+              <!-- Иконка + имя + удаление -->
+              <div class="flex items-center gap-2.5">
+                <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-sky-50">
+                  <fa-icon [icon]="['fas', 'box-archive']" class="text-sm text-sky-600" />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-1.5">
+                    <span class="truncate text-[13px] font-semibold text-slate-900">{{ repo.Name }}</span>
+                    <button
+                      type="button"
+                      class="flex shrink-0 items-center text-slate-300 transition hover:text-red-500"
+                      title="Удалить репозиторий"
+                      (click)="askDelete(repo); $event.stopPropagation()"
+                    >
+                      <fa-icon [icon]="['fas', 'trash-can']" size="2xs" />
+                    </button>
+                  </div>
+                  <div class="mt-1 flex items-center gap-1 text-[11px] text-slate-400">
+                    <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono">
+                      {{ repo.DefaultDistribution || '—' }}
+                    </span>
+                    <span class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono">
+                      {{ repo.DefaultComponent || '—' }}
+                    </span>
+                    <span class="ml-auto text-slate-300 transition group-hover:text-sky-500">
+                      <fa-icon [icon]="['fas', 'arrow-right']" size="2xs" />
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Комментарий -->
+              @if (repo.Comment) {
+                <p class="mt-2 line-clamp-1 border-t border-slate-50 pt-1.5 text-xs text-slate-500">
+                  {{ repo.Comment }}
+                </p>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </afr-panel>
+
+  <!-- Создание репозитория -->
+  <afr-dialog id="aptly-repo-form" dTitle="Новый репозиторий" [dAction]="true" [btnClose]="true" dSize="max-w-lg">
+    <div afrDBody [formGroup]="form" class="flex flex-col gap-4 px-4 py-4">
+      <afr-input id="repo_name" [wLabel]="true" iLabel="Название" iType="text" formControlName="Name" />
+      <afr-input id="repo_comment" [wLabel]="true" iLabel="Комментарий" iType="text" formControlName="Comment" />
+      <div class="grid grid-cols-2 gap-3">
+        <afr-input id="repo_dist" [wLabel]="true" iLabel="Distribution" iType="text" formControlName="DefaultDistribution" />
+        <afr-input id="repo_component" [wLabel]="true" iLabel="Component" iType="text" formControlName="DefaultComponent" />
+      </div>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-repo-form')" />
+      <afr-button bText="Создать" bColor="green" [wIcon]="false" (bClick)="submitCreate()" />
+    </div>
+  </afr-dialog>
+
+  <!-- Подтверждение удаления -->
+  <afr-dialog id="aptly-repo-delete" dTitle="Удалить репозиторий?" [dAction]="true" [btnClose]="true" dSize="max-w-md">
+    <div afrDBody class="px-4 py-4">
+      <p class="text-sm text-slate-600">
+        Репозиторий <span class="mono font-semibold">{{ pendingDelete()?.Name }}</span> будет удалён из базы aptly.
+        Файлы пакетов останутся в pool, но репозиторий и его ссылки исчезнут.
+      </p>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-repo-delete')" />
+      <afr-button bText="Удалить" bColor="red" [wIcon]="false" (bClick)="confirmDelete()" />
+    </div>
+  </afr-dialog>
+
+</div>

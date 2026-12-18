@@ -1,0 +1,10 @@
+@reference "tailwindcss";
+
+:host {
+  @apply contents;
+}
+
+[style\.transform] {
+  will-change: transform;
+  transform: translateZ(0);
+}

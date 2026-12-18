@@ -1,0 +1,128 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+/* Корень шаблона: div.flex.flex-col.gap-4 → на всю высоту области контента */
+:host > .flex {
+  height: 100%;
+}
+
+/* Панель растягивается на всю высоту: тянем и внутренний корневой div кита */
+:host afr-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+
+  ::ng-deep > div:first-child {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.search {
+  width: 17rem;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  padding: 7px 12px;
+  font-size: 13px;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.search:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+}
+
+.repo-select {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  padding: 8px 12px;
+  font-size: 13.5px;
+  outline: none;
+  font-family: inherit;
+  background: white;
+}
+
+.field-label {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #334155;
+  margin-bottom: 6px;
+}
+
+.pub-body {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 14px 0;
+  overflow: auto;
+}
+
+.state-text {
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: #94a3b8;
+}
+
+.state-error {
+  color: #dc2626;
+}
+
+.name {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.dist,
+.src {
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.dist {
+  color: #0284c7;
+}
+
+.dim {
+  color: #94a3b8;
+}
+
+.sign-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #475569;
+  cursor: pointer;
+}
+
+.sign-toggle input {
+  accent-color: #0ea5e9;
+}
+
+.icon-btn {
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  padding: 4px 7px;
+  cursor: pointer;
+  color: #64748b;
+  transition: background 0.15s, color 0.15s;
+}
+
+.icon-btn:hover {
+  background: #f0f9ff;
+  color: #0284c7;
+}
+
+.icon-btn.danger:hover {
+  background: #fef2f2;
+  color: #dc2626;
+}

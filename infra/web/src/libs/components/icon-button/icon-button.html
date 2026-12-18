@@ -1,0 +1,9 @@
+<button
+  class="w-8 h-8 flex items-center justify-center rounded-md cursor-pointer disabled:cursor-not-allowed hover:bg-slate-100 text-slate-600 transition active:scale-95"
+  [class.animate-pulse]="isPulsed()"
+  [disabled]="disabled()"
+  [title]="bTitle()"
+  (click)="doBtnClick($event)"
+>
+  <fa-icon [icon]="bIcon()" size="sm" />
+</button>

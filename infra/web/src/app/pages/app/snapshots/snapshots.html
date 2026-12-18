@@ -1,0 +1,101 @@
+<div class="page-col">
+
+  <afr-panel pLabel="Снапшоты" [isProcess]="vm.state().loading">
+    <div afrPHeaderAction class="flex items-center gap-2">
+      <input
+        type="text"
+        class="search"
+        placeholder="Поиск: имя, описание…"
+        [value]="vm.search()"
+        (input)="vm.search.set(inputValue($event))"
+      />
+      <afr-button bText="Создать из репозитория" bColor="green" [wIcon]="false" (bClick)="openCreate()" />
+    </div>
+
+    <div afrPBody class="snap-body">
+      @if (vm.state().loading && vm.state().items.length === 0) {
+        <div class="state-text">Загрузка…</div>
+      } @else if (vm.state().error; as err) {
+        <div class="state-text state-error">{{ err }}</div>
+      } @else if (vm.state().items.length === 0) {
+        <div class="state-text border-dashed">Снапшотов нет — создайте точку восстановления из репозитория.</div>
+      } @else {
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          @for (snap of vm.state().items; track snap.Name) {
+            <div class="group rounded-md border border-slate-200 bg-white px-3 py-2.5 transition hover:border-sky-300 hover:shadow-sm">
+              <div class="flex items-center gap-2.5">
+                <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-indigo-50">
+                  <fa-icon [icon]="['fas', 'layer-group']" class="text-sm text-indigo-600" />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-1.5">
+                    <span class="truncate text-[13px] font-semibold text-slate-900" [title]="snap.Name">
+                      {{ snap.Name }}
+                    </span>
+                    <button
+                      type="button"
+                      class="flex shrink-0 items-center text-slate-300 transition hover:text-red-500"
+                      title="Удалить снапшот"
+                      (click)="askDelete(snap)"
+                    >
+                      <fa-icon [icon]="['fas', 'trash-can']" size="2xs" />
+                    </button>
+                  </div>
+                  <div class="mt-1 flex items-center gap-1 text-[11px] text-slate-400">
+                    <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono">
+                      {{ snap.SourceKind }}
+                    </span>
+                    <span class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono">
+                      {{ snap.CreatedAt | date: 'dd.MM HH:mm' }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              @if (snap.Description || snap.Sources.length) {
+                <p class="mt-2 line-clamp-1 border-t border-slate-50 pt-1.5 text-xs text-slate-500">
+                  {{ snap.Description || ('из ' + (snap.Sources[0]?.Name || '—')) }}
+                </p>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </afr-panel>
+
+  <!-- Создание снапшота из репозитория -->
+  <afr-dialog id="aptly-snap-form" dTitle="Снапшот из репозитория" [dAction]="true" [btnClose]="true" dSize="max-w-lg">
+    <div afrDBody [formGroup]="form" class="flex flex-col gap-4 px-4 py-4">
+      <div>
+        <label class="field-label" for="snap_repo">Репозиторий</label>
+        <select id="snap_repo" class="repo-select" (change)="onRepoChange($event)">
+          @for (r of reposVm.state().items; track r.Name) {
+            <option [value]="r.Name" [selected]="repoChoice() === r.Name">{{ r.Name }}</option>
+          }
+        </select>
+      </div>
+      <afr-input id="snap_name" [wLabel]="true" iLabel="Имя снапшота" iType="text" formControlName="Name" />
+      <afr-input id="snap_desc" [wLabel]="true" iLabel="Описание" iType="text" formControlName="Description" />
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-snap-form')" />
+      <afr-button bText="Создать" bColor="green" [wIcon]="false" (bClick)="submitCreate()" />
+    </div>
+  </afr-dialog>
+
+  <!-- Подтверждение удаления -->
+  <afr-dialog id="aptly-snap-delete" dTitle="Удалить снапшот?" [dAction]="true" [btnClose]="true" dSize="max-w-md">
+    <div afrDBody class="px-4 py-4">
+      <p class="text-sm text-slate-600">
+        Снапшот <span class="mono font-semibold">{{ pendingDelete()?.Name }}</span> будет удалён.
+        Если он опубликован — сначала уберите публикацию.
+      </p>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-snap-delete')" />
+      <afr-button bText="Удалить" bColor="red" [wIcon]="false" (bClick)="confirmDelete()" />
+    </div>
+  </afr-dialog>
+
+</div>

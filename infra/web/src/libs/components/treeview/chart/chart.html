@@ -1,0 +1,138 @@
+<div class="relative w-full h-full overflow-hidden bg-slate-50 rounded-md">
+
+  <!-- 🔧 Toolbar (без изменений) -->
+  <div class="absolute left-0 right-0 px-2 py-1 z-50 flex items-center justify-between gap-1 rounded-md bg-white/90 backdrop-blur-sm border border-slate-200 shadow-md">
+    <div class="flex">
+      <p class="text-slate-700 text-xs">
+        Zoom: {{ zoom() | percent:'1.0-0' }} •
+        Pan: {{ pan().x | number:'1.0-0' }}, {{ pan().y | number:'1.0-0' }} •
+        Nodes: {{ visibleNodes().length }}
+      </p>
+    </div>
+    <div class="flex items-center">
+      <!-- Create Root -->
+      <button
+        class="w-8 h-8 flex items-center justify-center rounded-md cursor-pointer disabled:cursor-not-allowed hover:bg-slate-100 text-slate-600 transition active:scale-95"
+        [class.animate-pulse]="data().length === 0"
+        [disabled]="data().length > 0"
+        title="Создать корневую ноду"
+        (click)="addRoot.emit($event)"
+      >
+        <fa-icon [icon]="['fas', 'user-gear']" size="sm" />
+      </button>
+
+      <!-- Divider -->
+      <div class="w-px h-4 bg-slate-300 mx-0.5"></div>
+
+      <!-- Minimap Toggle -->
+      <button
+        class="w-8 h-8 flex items-center justify-center rounded-md cursor-pointer hover:bg-slate-100 text-slate-600 transition active:scale-95"
+        [class.text-blue-600]="mmapVisible()"
+        [title]="mmapVisible() ? 'Скрыть миникарту' : 'Показать миникарту'"
+        (click)="toggleMinimap()"
+      >
+        <fa-icon [icon]="['fas', 'map']" size="sm" />
+      </button>
+
+      <!-- Divider -->
+      <div class="w-px h-4 bg-slate-300 mx-0.5"></div>
+
+      <!-- Reset Zoom -->
+      <button
+        class="w-8 h-8 flex items-center justify-center rounded-md cursor-pointer hover:bg-slate-100 text-slate-600 transition active:scale-95"
+        title="Сбросить масштаб (100%)"
+        (click)="resetView()"
+      >
+        <fa-icon [icon]="['fas', 'rotate-left']" size="sm" />
+      </button>
+
+      <!-- Zoom Out -->
+      <button
+        class="w-8 h-8 flex items-center justify-center rounded-md cursor-pointer hover:bg-slate-100 text-slate-600 transition active:scale-95"
+        title="Уменьшить"
+        (click)="zoomOut()"
+      >
+        <fa-icon [icon]="['fas', 'minus']" size="sm" />
+      </button>
+
+      <!-- Zoom Value -->
+      <div class="flex items-center text-xs font-semibold text-slate-700 w-10 h-full text-center select-none">
+        {{ zoom() | percent:'1.0-0' }}
+      </div>
+
+      <!-- Zoom In -->
+      <button
+        class="w-8 h-8 flex items-center justify-center rounded-md cursor-pointer hover:bg-slate-100 text-slate-600 transition active:scale-95"
+        title="Увеличить"
+        (click)="zoomIn()"
+      >
+        <fa-icon [icon]="['fas', 'plus']" size="sm" />
+      </button>
+    </div>
+  </div>
+
+  <!-- Minimap (Canvas, без изменений) -->
+  @if (mmapVisible()) {
+    <div
+      class="absolute bottom-4 right-4 w-48 h-32 rounded-md bg-white/95 backdrop-blur-sm border border-slate-200 shadow-lg overflow-hidden z-40"
+    >
+      <canvas
+        class="w-full h-full block"
+        #mmapCanvas
+      ></canvas>
+      <div
+        class="absolute border-2 border-blue-500/70 bg-blue-500/10 cursor-move select-none"
+        [style.left.px]="viewportRect().x"
+        [style.top.px]="viewportRect().y"
+        [style.width.px]="viewportRect().w"
+        [style.height.px]="viewportRect().h"
+        (mousedown)="onMmapDragStart($event)">
+      </div>
+    </div>
+  }
+
+  <!-- MAIN VIEWPORT: SVG + DOM nodes -->
+  <div class="absolute inset-0 w-full h-full overflow-hidden rounded-md">
+    <div
+      class="relative cursor-grab active:cursor-grabbing"
+      [style.width.px]="canvasSize().w"
+      [style.height.px]="canvasSize().h"
+      [style.transform]="'translate(' + pan().x + 'px, ' + pan().y + 'px) scale(' + zoom() + ')'"
+      [style.transform-origin]="'0 0'"
+      (wheel)="onWheel($event)"
+      (mousedown)="onMouseDown($event)"
+      #viewport
+    >
+
+      <!-- 1. SVG Connections -->
+      <svg
+        class="absolute inset-0 w-full h-full pointer-events-none" style="z-index: 10"
+      >
+        @for (conn of connections(); track conn.id) {
+          <path
+            [attr.d]="conn.d"
+            stroke="#94a3b8"
+            stroke-width="2"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        }
+      </svg>
+
+      <!-- 2. DOM Nodes -->
+      @for (node of visibleNodes(); track node.lkey) {
+        <div
+          class="absolute"
+          [style.left.px]="node.pixelX"
+          [style.top.px]="node.pixelY"
+          [style.width.px]="nodeW"
+          [style.height.px]="nodeH"
+          style="z-index: 20; pointer-events: auto"
+        >
+          <ng-container *ngTemplateOutlet="nodeView().nTpl; context: { $implicit: node }" />
+        </div>
+      }
+    </div>
+  </div>
+</div>

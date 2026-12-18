@@ -1,0 +1,137 @@
+<div class="page-col">
+
+  <afr-panel pLabel="GPG-ключи">
+    <div afrPBody class="keys-body">
+
+      <section class="card">
+        <div class="row spread">
+          <h3>Ключи подписи публикаций (секретные)</h3>
+          <afr-button bText="Сгенерировать ключ" bColor="green" [wIcon]="false" [disabled]="gpgBusy()" (bClick)="openGen()" />
+        </div>
+        <p class="muted">
+          Подпись Release создаётся aptly своим keyring'ом (<span class="mono">GNUPGHOME=/var/lib/aptly/gnupg</span>,
+          общий том с гейтвеем). Ключи не теряются при пересборке.
+          Создав ключ, отмечайте «Подписать Release» в диалоге публикации —
+          без флага публикации идут с <code class="mono">Signing.Skip</code>.
+        </p>
+
+        @if (gpgLoading()) {
+          <div class="muted">Загрузка…</div>
+        } @else if (gpgKeys().length === 0) {
+          <div class="muted">Ключей подписи нет — сгенерируйте первый.</div>
+        } @else {
+          @for (k of gpgKeys(); track k.fingerprint) {
+            <div class="key-row">
+              <div class="key-main">
+                <div class="key-uid">{{ k.userIds[0] || '—' }}</div>
+                <div class="mono key-meta">
+                  {{ k.bits }}R · создан {{ k.createdAt }} · {{ k.keyId }}
+                </div>
+                <div class="mono key-fpr" [title]="k.fingerprint">{{ k.fingerprint }}</div>
+              </div>
+              <div class="row gap">
+                <afr-button bText="Публичный ключ" bColor="slate" [wIcon]="false" (bClick)="openExport(k)" />
+                <afr-button bText="Удалить" bColor="red" [wIcon]="false" (bClick)="askDelete(k)" />
+              </div>
+            </div>
+          }
+        }
+      </section>
+
+      <section class="card">
+        <h3>Публичные ключи (для зеркал)</h3>
+        <p class="muted">
+          Этими ключами aptly проверяет подписи удалённых репозиториев при зеркалировании
+          (<span class="mono">POST /api/gpg/key</span>).
+        </p>
+        <textarea
+          class="armor mono"
+          rows="7"
+          placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----"
+          [value]="armor()"
+          (input)="armor.set(inputValue($event))"
+        ></textarea>
+        <div class="row">
+          <afr-button bText="Добавить armored" bColor="green" [wIcon]="false" [disabled]="busy()" (bClick)="addArmored()" />
+        </div>
+        <div class="divider"></div>
+        <div class="row gap">
+          <input class="inp mono" type="text" placeholder="keyserver"
+                 [value]="keyserver()" (input)="keyserver.set(inputValue($event))" />
+          <input class="inp mono" type="text" placeholder="KeyID1,KeyID2"
+                 [value]="keyIds()" (input)="keyIds.set(inputValue($event))" />
+          <afr-button bText="Скачать с keyserver" bColor="slate" [wIcon]="false" [disabled]="busy()" (bClick)="addFromKeyserver()" />
+        </div>
+      </section>
+
+    </div>
+  </afr-panel>
+
+  <!-- Генерация ключа подписи -->
+  <afr-dialog id="gpg-gen" dTitle="Сгенерировать ключ подписи" [dAction]="true" [btnClose]="true" dSize="max-w-lg">
+    <div afrDBody class="flex flex-col gap-4 px-4 py-4">
+      <p class="text-sm text-slate-600">
+        RSA-ключ создаётся в keyring'е aptly и сразу годится для подписи Release.
+        Пустой пароль — подпись будет проходить без ввода пароля (рекомендуется для автопубликаций).
+      </p>
+      <div>
+        <label class="field-label" for="gpg_name">Имя (Name-Real)</label>
+        <input id="gpg_name" class="inp" type="text" [value]="genName()" (input)="genName.set(inputValue($event))" />
+      </div>
+      <div>
+        <label class="field-label" for="gpg_email">Email</label>
+        <input id="gpg_email" class="inp" type="text" [value]="genEmail()" (input)="genEmail.set(inputValue($event))" />
+      </div>
+      <div>
+        <label class="field-label" for="gpg_comment">Комментарий (необязательно)</label>
+        <input id="gpg_comment" class="inp" type="text" [value]="genComment()" (input)="genComment.set(inputValue($event))" />
+      </div>
+      <div>
+        <label class="field-label" for="gpg_pass">Пароль ключа (пустой = без защиты)</label>
+        <input id="gpg_pass" class="inp" type="password" [value]="genPass()" (input)="genPass.set(inputValue($event))" />
+      </div>
+      <div>
+        <label class="field-label" for="gpg_bits">Длина ключа</label>
+        <select id="gpg_bits" class="repo-select" [value]="genBits()" (change)="genBits.set(inputValue($event))">
+          <option value="4096">RSA 4096</option>
+          <option value="2048">RSA 2048</option>
+        </select>
+      </div>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('gpg-gen')" />
+      <afr-button bText="Сгенерировать" bColor="green" [wIcon]="false" [disabled]="gpgBusy()" (bClick)="submitGen()" />
+    </div>
+  </afr-dialog>
+
+  <!-- Публичный ключ -->
+  <afr-dialog id="gpg-export" dTitle="Публичный ключ" [dAction]="true" [btnClose]="true" dSize="max-w-xl">
+    <div afrDBody class="px-4 py-4">
+      <p class="text-sm text-slate-600">
+        Раздайте этот ключ клиентам: <span class="mono">apt-key add</span> или в
+        <span class="mono">/etc/apt/keyrings/</span> + <span class="mono">signed-by</span>.
+      </p>
+      <pre class="mono secret">{{ exported() }}</pre>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Копировать" bColor="green" [wIcon]="false" (bClick)="copyExport()" />
+      <afr-button bText="Закрыть" bColor="slate" [wIcon]="false" (bClick)="dialog.close('gpg-export')" />
+    </div>
+  </afr-dialog>
+
+  <!-- Удаление ключа -->
+  <afr-dialog id="gpg-del" dTitle="Удалить ключ подписи?" [dAction]="true" [btnClose]="true" dSize="max-w-md">
+    <div afrDBody class="px-4 py-4">
+      <p class="text-sm text-slate-600">
+        Будет удалена пара (секретный + публичный)
+        <span class="mono font-semibold">{{ pendingDelete()?.keyId }}</span>.
+        Опубликованные ранее подписи останутся валидными, новые этим ключом подписать будет нельзя.
+      </p>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('gpg-del')" />
+      <afr-button bText="Удалить" bColor="red" [wIcon]="false" (bClick)="confirmDelete()" />
+    </div>
+  </afr-dialog>
+
+</div>

@@ -1,0 +1,151 @@
+<div class="flex flex-col gap-4">
+
+  <afr-panel pLabel="Публикации" [isProcess]="vm.state().loading">
+    <div afrPHeaderAction class="flex items-center gap-2">
+      <input
+        type="text"
+        class="search"
+        placeholder="Поиск: distribution, снапшот…"
+        [value]="vm.search()"
+        (input)="vm.search.set(inputValue($event))"
+      />
+      <afr-button bText="Опубликовать снапшот" bColor="green" [wIcon]="false" (bClick)="openPublish()" />
+    </div>
+
+    <div afrPBody class="pub-body">
+      @if (vm.state().loading && vm.state().items.length === 0) {
+        <div class="state-text">Загрузка…</div>
+      } @else if (vm.state().error; as err) {
+        <div class="state-text state-error">{{ err }}</div>
+      } @else if (vm.state().items.length === 0) {
+        <div class="state-text">Публикаций нет — опубликуйте снапшот или репозиторий.</div>
+      } @else {
+        <afr-datatable [data]="rows()" [doSelect]="false">
+          <ng-container afrDtCol dthName="Prefix" field="Prefix" [sortable]="true" width="7rem">
+            <ng-template #dtCellTpl let-row="row">
+              <span class="mono dist">{{ row.Prefix }}</span>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="Distribution" field="Distribution" [sortable]="true" width="11rem">
+            <ng-template #dtCellTpl let-row="row">
+              <div class="w-full text-center"><span class="name mono">{{ row.Distribution }}</span></div>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="Тип" field="SourceKind" [sortable]="true" width="7rem">
+            <ng-template #dtCellTpl let-row="row">
+              <div class="w-full text-center">
+                <afr-badge [variant]="row.SourceKind === 'snapshot' ? 'success' : 'warning'">
+                  {{ row.SourceKind }}
+                </afr-badge>
+              </div>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="Источники" field="Sources">
+            <ng-template #dtCellTpl let-row="row">
+              <span class="mono src">
+                @for (s of row.Sources; track s.Name; let last = $last) {
+                  {{ s.Name }}<span class="dim">[{{ s.Component }}]</span>{{ !last ? ', ' : '' }}
+                }
+              </span>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="Arch" field="Architectures" width="7rem">
+            <ng-template #dtCellTpl let-row="row">
+              <div class="w-full text-center"><span class="mono">{{ row.Architectures?.join(', ') || '—' }}</span></div>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="" field="actions" width="10rem">
+            <ng-template #dtCellTpl let-row="row">
+              <div class="flex items-center justify-end gap-1">
+                <button
+                  type="button"
+                  class="icon-btn"
+                  (click)="vm.update(row.Prefix, row.Distribution)"
+                  title="Обновить из источника"
+                >&#8635;</button>
+                @if (row.SourceKind === 'snapshot') {
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    (click)="openSwitch(row)"
+                    title="Переключить на снапшот"
+                  >&#8646;</button>
+                }
+                <button
+                  type="button"
+                  class="icon-btn danger"
+                  (click)="askDelete(row)"
+                  title="Снять публикацию"
+                >&#128465;</button>
+              </div>
+            </ng-template>
+          </ng-container>
+        </afr-datatable>
+      }
+    </div>
+  </afr-panel>
+
+  <!-- Публикация снапшота -->
+  <afr-dialog id="aptly-pub-form" dTitle="Опубликовать снапшот" [dAction]="true" [btnClose]="true" dSize="max-w-lg">
+    <div afrDBody [formGroup]="form" class="flex flex-col gap-4 px-4 py-4">
+      <div>
+        <label class="field-label" for="pub_snap">Снапшот</label>
+        <select id="pub_snap" class="repo-select" (change)="onPublishSnapChange($event)">
+          @for (s of snapshotsVm.state().items; track s.Name) {
+            <option [value]="s.Name" [selected]="publishSnapChoice() === s.Name">{{ s.Name }}</option>
+          }
+        </select>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <afr-input id="pub_dist" [wLabel]="true" iLabel="Distribution" iType="text" formControlName="Distribution" />
+        <afr-input id="pub_comp" [wLabel]="true" iLabel="Component" iType="text" formControlName="Component" />
+      </div>
+      <afr-input id="pub_arch" [wLabel]="true" iLabel="Архитектуры (через запятую)" iType="text" formControlName="Architectures" />
+      <label class="sign-toggle">
+        <input type="checkbox" [checked]="pubSign()" (change)="pubSign.set($any($event.target).checked)" />
+        <span>Подписать Release (GPG-ключ по умолчанию из keyring aptly)</span>
+      </label>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-pub-form')" />
+      <afr-button bText="Опубликовать" bColor="green" [wIcon]="false" (bClick)="submitPublish()" />
+    </div>
+  </afr-dialog>
+
+  <!-- Переключение на снапшот -->
+  <afr-dialog id="aptly-pub-switch" dTitle="Переключить публикацию" [dAction]="true" [btnClose]="true" dSize="max-w-md">
+    <div afrDBody class="flex flex-col gap-4 px-4 py-4">
+      <p class="text-sm text-slate-600">
+        Публикация <span class="mono font-semibold">{{ switchTarget()?.Distribution }}</span>
+        будет переключена на выбранный снапшот (atomically, hardlinks).
+      </p>
+      <div>
+        <label class="field-label" for="sw_snap">Новый снапшот</label>
+        <select id="sw_snap" class="repo-select" (change)="onSwitchSnapChange($event)">
+          @for (s of snapshotsVm.state().items; track s.Name) {
+            <option [value]="s.Name" [selected]="switchSnapChoice() === s.Name">{{ s.Name }}</option>
+          }
+        </select>
+      </div>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-pub-switch')" />
+      <afr-button bText="Переключить" bColor="green" [wIcon]="false" (bClick)="submitSwitch()" />
+    </div>
+  </afr-dialog>
+
+  <!-- Снятие публикации -->
+  <afr-dialog id="aptly-pub-delete" dTitle="Снять публикацию?" [dAction]="true" [btnClose]="true" dSize="max-w-md">
+    <div afrDBody class="px-4 py-4">
+      <p class="text-sm text-slate-600">
+        Публикация <span class="mono font-semibold">{{ pendingDelete()?.Prefix }}/{{ pendingDelete()?.Distribution }}</span>
+        исчезнет из раздачи (dists/pool). Снапшот и репозиторий останутся.
+      </p>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-pub-delete')" />
+      <afr-button bText="Снять" bColor="red" [wIcon]="false" (bClick)="confirmDelete()" />
+    </div>
+  </afr-dialog>
+
+</div>

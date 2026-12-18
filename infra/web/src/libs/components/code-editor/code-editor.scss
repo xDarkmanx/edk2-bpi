@@ -1,0 +1,24 @@
+:host {
+  display: block;
+}
+
+.afr-code-editor__host {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--afr-border, #333);
+  min-height: 300px;
+}
+
+.afr-code-editor__host .cm-editor {
+  height: 100%;
+  font-size: 14px;
+}
+
+.afr-code-editor__host .cm-scroller {
+  font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace;
+  line-height: 1.6;
+}
+
+.afr-code-editor__host .cm-content {
+  padding: 12px 0;
+}

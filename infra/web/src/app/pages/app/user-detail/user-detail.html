@@ -1,0 +1,108 @@
+<div class="ud-grid">
+
+  <afr-panel [pLabel]="'@' + login">
+    <div afrPHeaderAction class="flex items-center gap-2">
+      <afr-button bText="← Пользователи" bColor="slate" [wIcon]="false" routerLink="/app/users" />
+    </div>
+
+    <div afrPBody class="id-card">
+      @if (user(); as u) {
+        <afr-avatar
+          [gravatar]="u.email || null"
+          [initials]="u.login"
+          [size]="88"
+          [round]="true"
+        />
+        <div class="who">
+          <div class="login mono">@{{ u.login }}</div>
+          <div class="email mono">{{ u.email || 'email не задан' }}</div>
+          <div class="role">
+            <span class="rounded px-1.5 py-0.5 font-mono text-[11px]"
+                  [class]="u.role === 'admin' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600'">
+              {{ u.role }}
+            </span>
+            <span class="since">с {{ u.created_at | date: 'dd.MM.yyyy' }}</span>
+          </div>
+        </div>
+      } @else if (store.loading()) {
+        <div class="state-text">Загрузка…</div>
+      } @else {
+        <div class="state-text state-error">Пользователь «{{ login }}» не найден.</div>
+      }
+    </div>
+  </afr-panel>
+
+  <div class="forms">
+
+    <afr-panel pLabel="Роль и доступ">
+      <div afrPBody class="p-5">
+        <div class="hint">
+          admin — полное управление (включая этот раздел); viewer — только чтение API.
+        </div>
+        <div class="actions">
+          @if (user(); as u) {
+            <afr-button
+              [bText]="u.role === 'admin' ? 'Понизить до viewer' : 'Повысить до admin'"
+              [bColor]="u.role === 'admin' ? 'red' : 'green'"
+              [wIcon]="false"
+              (bClick)="toggleRole()"
+            />
+          }
+        </div>
+      </div>
+    </afr-panel>
+
+    <afr-panel pLabel="Email (gravatar)">
+      <div afrPBody class="p-5">
+        <div class="hint">Аватар подтягивается с gravatar.com по MD5 от email.</div>
+        <div class="form-row">
+          <afr-input id="ud_email" iLabel="Email" iType="text" [formControl]="emailControl" />
+          <afr-button bText="Сохранить" bColor="green" [wIcon]="false" (bClick)="saveEmail()" />
+        </div>
+      </div>
+    </afr-panel>
+
+    <afr-panel pLabel="Опасная зона">
+      <div afrPBody class="p-5">
+        <div class="hint">
+          Сброс пароля завершает все сессии пользователя.
+          Удаление стирает также его PAT и сессии.
+        </div>
+        <div class="actions">
+          <afr-button bText="Сбросить пароль" bColor="slate" [wIcon]="false" (bClick)="openReset()" />
+          <afr-button bText="Удалить пользователя" bColor="red" [wIcon]="false" (bClick)="askDelete()" />
+        </div>
+      </div>
+    </afr-panel>
+
+  </div>
+</div>
+
+<!-- Сброс пароля -->
+<afr-dialog id="user-reset" dTitle="Сброс пароля" [dAction]="true" [btnClose]="true" dSize="max-w-md">
+  <div afrDBody class="flex flex-col gap-4 px-4 py-4">
+    <p class="text-sm text-slate-600">
+      Новый пароль для <span class="mono font-semibold">@{{ login }}</span>.
+      Все его сессии будут завершены.
+    </p>
+    <afr-input id="ud_newpass" [wLabel]="true" iLabel="Новый пароль (мин. 8)" iType="password" [formControl]="resetControl" />
+  </div>
+  <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+    <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('user-reset')" />
+    <afr-button bText="Сбросить" bColor="red" [wIcon]="false" (bClick)="submitReset()" />
+  </div>
+</afr-dialog>
+
+<!-- Удаление -->
+<afr-dialog id="user-delete" dTitle="Удалить пользователя?" [dAction]="true" [btnClose]="true" dSize="max-w-md">
+  <div afrDBody class="px-4 py-4">
+    <p class="text-sm text-slate-600">
+      Пользователь <span class="mono font-semibold">@{{ login }}</span>
+      и его сессии/PAT будут удалены.
+    </p>
+  </div>
+  <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+    <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('user-delete')" />
+    <afr-button bText="Удалить" bColor="red" [wIcon]="false" (bClick)="confirmDelete()" />
+  </div>
+</afr-dialog>

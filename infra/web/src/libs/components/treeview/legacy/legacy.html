@@ -1,0 +1,32 @@
+<div class="flex flex-col gap-1 overflow-y-auto hide-scrollbar">
+  @for (node of visibleNodes(); track node.lkey) {
+    <div
+      class="flex items-center h-6 px-1 rounded-md cursor-pointer hover:bg-gray-100"
+      [style.padding-left.rem]="node.lvl - 1"
+      [class.bg-gray-200]="selNode?.lkey === node.lkey"
+      [class.font-semibold]="selNode?.lkey === node.lkey"
+      (click)="onSelect(node)"
+    >
+      <ng-container
+        *ngTemplateOutlet="nodeView().nTpl; context: { $implicit: node }"
+      />
+
+      <!-- Toggle button (только для узлов с детьми) -->
+      @if (hasChildren(node)) {
+        <button
+          class="w-6 h-6 mr-1 flex items-center justify-center hover:opacity-80"
+          (click)="onToggle($event, node)"
+          type="button"
+        >
+          <fa-icon
+            [icon]="expanded().has(node.lkey) ? expandIcon() : collapseIcon()"
+            class="w-6 h-6"
+          />
+        </button>
+      } @else {
+        <!-- Spacer для выравнивания листьев -->
+        <span class="w-6 h-6 mr-1"></span>
+      }
+    </div>
+  }
+</div>

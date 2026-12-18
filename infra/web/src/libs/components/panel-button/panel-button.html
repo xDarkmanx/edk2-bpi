@@ -1,0 +1,14 @@
+<button
+  class="w-6 h-6 cursor-pointer text-white rounded-full
+      hover:bg-white/20 hover:shadow-lg hover:shadow-black/20
+      active:scale-95 active:shadow-none transition-all duration-200
+      flex items-center justify-center
+      disabled:cursor-not-allowed
+      disabled:bg-white/40 disable:text-black"
+  [class.animate-pulse]="isPulsed()"
+  [disabled]="disabled()"
+  [title]="bTitle()"
+  (click)="bClick.emit($event)"
+>
+  <fa-icon [icon]="bIcon()" size="sm" />
+</button>

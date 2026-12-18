@@ -1,0 +1,36 @@
+<div class="w-full border-slate-400 px-2 text-slate-600">
+  <p class="w-full pt-6 text-center text-xl font-extrabold tracking-wider">{{ i18n.t('forgot.title') }}</p>
+  <p class="pt-4">{{ i18n.t('forgot.subtitle') }}</p>
+  <div class="flex w-full justify-center pb-6 pt-4">
+    <div class="flex h-[5.5rem] w-[5.5rem] items-center justify-center rounded-full bg-slate-700/20">
+      <fa-icon [icon]="['fas', 'unlock-keyhole']" class="text-5xl"></fa-icon>
+    </div>
+  </div>
+  <div class="rounded-md bg-white/75 p-3">
+    <form [formGroup]="forgotForm">
+      <afr-input
+        [id]="'email'"
+        [wLabel]="true"
+        [iLabel]="i18n.t('forgot.email')"
+        [formControlName]="'email'"
+      />
+    </form>
+    <div class="flex w-full justify-between pt-2">
+      <afr-button
+        [wIcon]="true"
+        [bText]="i18n.t('forgot.submit')"
+        [bIcon]="['fas', 'paper-plane']"
+        [bColor]="'blue'"
+        (bClick)="doSend($event)"
+        [disabled]="!forgotForm.valid"
+      ></afr-button>
+      <afr-button
+        [wIcon]="true"
+        [bText]="i18n.t('forgot.back')"
+        [bIcon]="['fas', 'rotate-left']"
+        [bColor]="'gray'"
+        (bClick)="doBack($event)"
+      ></afr-button>
+    </div>
+  </div>
+</div>

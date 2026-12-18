@@ -1,0 +1,19 @@
+@reference "tailwindcss";
+
+:host {
+  @apply contents;
+
+  .tableHeaderCell {
+    @apply flex justify-center;
+    @apply h-full font-semibold text-[14px];
+    @apply border-l border-b border-[rgba(227,237,247,1)];
+  }
+
+  .tableHeaderCell_first {
+    @apply border-l-0;
+  }
+
+  .table {
+    @apply bg-sky-300;
+  }
+}

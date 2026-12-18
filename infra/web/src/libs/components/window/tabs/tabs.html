@@ -1,0 +1,30 @@
+<div class="flex flex-col flex-1">
+  <!-- Навигация -->
+  <ul class="flex px-3 pt-2 space-x-1 bg-blue-50 border-b border-blue-200">
+    @for (tab of tabs(); track tab.tabId()) {
+      <li
+        class="px-3 py-1.5 text-sm font-medium rounded-t-md cursor-pointer transition"
+        [class.bg-white]="activeTabId() === tab.tabId()"
+        [class.text-blue-700]="activeTabId() === tab.tabId()"
+        [class.text-blue-400]="activeTabId() !== tab.tabId()"
+        (click)="onTabSelect(tab.tabId())"
+      >
+        <div class="flex items-center gap-1.5">
+          @if (tab.wIcon() && tab.tIcon()) {
+            <fa-icon [icon]="tab.tIcon()" size="sm" />
+          }
+          <span>{{ tab.tabTitle() }}</span>
+        </div>
+      </li>
+    }
+  </ul>
+
+  <!-- Контент активной вкладки -->
+  <div class="hide-scrollbar flex-1 overflow-auto p-3 bg-white">
+    @for (tab of tabs(); track tab.tabId()) {
+      @if (activeTabId() === tab.tabId() && tab.tBodyTpl) {
+        <ng-container *ngTemplateOutlet="tab.tBodyTpl"></ng-container>
+      }
+    }
+  </div>
+</div>

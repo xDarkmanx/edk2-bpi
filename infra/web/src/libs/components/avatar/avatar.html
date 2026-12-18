@@ -1,0 +1,29 @@
+<div
+  (click)="onAvatarClicked()"
+  class="avatar-container"
+  [ngStyle]="hostStyle()"
+  (keyup.enter)="onAvatarClicked()"
+  tabindex="0"
+>
+  @if (avatarSrc(); as src) {
+    <img
+      [src]="src"
+      [alt]="alt() ?? avatarAlt()"
+      [width]="size()"
+      [height]="size()"
+      [ngStyle]="avatarStyle()"
+      [attr.referrerPolicy]="referrerpolicy()"
+      (error)="fetchAvatarSource()"
+      class="avatar-content"
+    />
+  } @else {
+    @if (avatarText(); as text) {
+      <div
+        class="avatar-content"
+        [ngStyle]="avatarStyle()"
+      >
+        {{ text }}
+      </div>
+    }
+  }
+</div>

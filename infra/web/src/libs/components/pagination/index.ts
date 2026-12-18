@@ -1,0 +1,1 @@
+export { AfrPagination } from './pagination';

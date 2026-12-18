@@ -1,0 +1,77 @@
+@reference "tailwindcss";
+
+:host {
+  @apply contents;
+}
+
+.afr-btn-red     { @apply text-white bg-gradient-to-b from-red-500 to-red-700; }
+.afr-btn-orange  { @apply text-white bg-gradient-to-b from-orange-400 to-orange-600; }
+.afr-btn-amber   { @apply text-white bg-gradient-to-b from-amber-400 to-amber-600; }
+.afr-btn-yellow  { @apply text-white bg-gradient-to-b from-yellow-300 to-yellow-500; }
+.afr-btn-lime    { @apply text-white bg-gradient-to-b from-lime-400 to-lime-600; }
+.afr-btn-green   { @apply text-white bg-gradient-to-b from-green-500 to-green-700; }
+.afr-btn-emerald { @apply text-white bg-gradient-to-b from-emerald-400 to-emerald-600; }
+.afr-btn-teal    { @apply text-white bg-gradient-to-b from-teal-400 to-teal-600; }
+.afr-btn-cyan    { @apply text-white bg-gradient-to-b from-cyan-400 to-cyan-600; }
+.afr-btn-sky     { @apply text-white bg-gradient-to-b from-sky-500 to-sky-700; }
+.afr-btn-blue    { @apply text-white bg-gradient-to-b from-blue-500 to-blue-700; }
+.afr-btn-indigo  { @apply text-white bg-gradient-to-b from-indigo-400 to-indigo-600; }
+.afr-btn-violet  { @apply text-white bg-gradient-to-b from-violet-400 to-violet-600; }
+.afr-btn-purple  { @apply text-white bg-gradient-to-b from-purple-400 to-purple-600; }
+.afr-btn-fuchsia { @apply text-white bg-gradient-to-b from-fuchsia-400 to-fuchsia-600; }
+.afr-btn-pink    { @apply text-white bg-gradient-to-b from-pink-400 to-pink-600; }
+.afr-btn-rose    { @apply text-white bg-gradient-to-b from-rose-400 to-rose-600; }
+/* Нейтральные (secondary): светлый фон + тёмный текст + бордер.
+   Градиент с белым текстом читался как disabled рядом с цветными primary —
+   переопределено на паттерн GitHub/Gitea (f6f8fa + border). */
+.afr-btn-slate   { @apply border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100; }
+.afr-btn-gray    { @apply border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100; }
+.afr-btn-zinc    { @apply border border-zinc-300 bg-zinc-50 text-zinc-700 hover:bg-zinc-100; }
+.afr-btn-neutral { @apply border border-neutral-300 bg-neutral-50 text-neutral-700 hover:bg-neutral-100; }
+.afr-btn-stone   { @apply border border-stone-300 bg-stone-50 text-stone-700 hover:bg-stone-100; }
+.afr-btn-taupe   { @apply text-white bg-gradient-to-b from-taupe-400 to-taupe-600; }
+.afr-btn-mauve   { @apply text-white bg-gradient-to-b from-mauve-400 to-mauve-600; }
+.afr-btn-mist    { @apply text-white bg-gradient-to-b from-mist-400 to-mist-600; }
+.afr-btn-olive   { @apply text-white bg-gradient-to-b from-olive-400 to-olive-600; }
+
+/* ── Outline-вариант: прозрачный фон + цветной бордер и текст ── */
+.afr-btn-outline-red     { @apply border border-red-300 bg-white text-red-700 hover:bg-red-50; }
+.afr-btn-outline-orange  { @apply border border-orange-300 bg-white text-orange-700 hover:bg-orange-50; }
+.afr-btn-outline-amber   { @apply border border-amber-300 bg-white text-amber-700 hover:bg-amber-50; }
+.afr-btn-outline-yellow  { @apply border border-yellow-300 bg-white text-yellow-700 hover:bg-yellow-50; }
+.afr-btn-outline-lime    { @apply border border-lime-300 bg-white text-lime-700 hover:bg-lime-50; }
+.afr-btn-outline-green   { @apply border border-green-300 bg-white text-green-700 hover:bg-green-50; }
+.afr-btn-outline-emerald { @apply border border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50; }
+.afr-btn-outline-teal    { @apply border border-teal-300 bg-white text-teal-700 hover:bg-teal-50; }
+.afr-btn-outline-cyan    { @apply border border-cyan-300 bg-white text-cyan-700 hover:bg-cyan-50; }
+.afr-btn-outline-sky     { @apply border border-sky-300 bg-white text-sky-700 hover:bg-sky-50; }
+.afr-btn-outline-blue    { @apply border border-blue-300 bg-white text-blue-700 hover:bg-blue-50; }
+.afr-btn-outline-indigo  { @apply border border-indigo-300 bg-white text-indigo-700 hover:bg-indigo-50; }
+.afr-btn-outline-violet  { @apply border border-violet-300 bg-white text-violet-700 hover:bg-violet-50; }
+.afr-btn-outline-purple  { @apply border border-purple-300 bg-white text-purple-700 hover:bg-purple-50; }
+.afr-btn-outline-fuchsia { @apply border border-fuchsia-300 bg-white text-fuchsia-700 hover:bg-fuchsia-50; }
+.afr-btn-outline-pink    { @apply border border-pink-300 bg-white text-pink-700 hover:bg-pink-50; }
+.afr-btn-outline-rose    { @apply border border-rose-300 bg-white text-rose-700 hover:bg-rose-50; }
+.afr-btn-outline-slate   { @apply border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
+.afr-btn-outline-gray    { @apply border border-gray-300 bg-white text-gray-700 hover:bg-gray-50; }
+.afr-btn-outline-zinc    { @apply border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50; }
+.afr-btn-outline-neutral { @apply border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50; }
+.afr-btn-outline-stone   { @apply border border-stone-300 bg-white text-stone-700 hover:bg-stone-50; }
+/* Кастомные палитры проекта: только 400/600 ступени в @theme */
+.afr-btn-outline-taupe   { @apply border border-taupe-400 bg-white text-taupe-600 hover:border-taupe-600; }
+.afr-btn-outline-mauve   { @apply border border-mauve-400 bg-white text-mauve-600 hover:border-mauve-600; }
+.afr-btn-outline-mist    { @apply border border-mist-400 bg-white text-mist-600 hover:border-mist-600; }
+.afr-btn-outline-olive   { @apply border border-olive-400 bg-white text-olive-600 hover:border-olive-600; }
+
+/* ── Размеры (единые для legacy и dropdown-режимов) ── */
+.afr-btn-sm { @apply px-1.5 py-0.5 text-xs; }
+.afr-btn-md { @apply px-2 py-1 text-sm; }
+
+/* ── Каретка dropdown-режима: поворот при открытии ──
+   Кросс-правило (afr-dropdown.afr-dd-open .afr-btn-caret) живёт в глобальном
+   styles.scss: инкапсуляция компонента не пропускает внешние селекторы. */
+.afr-btn-caret {
+  @apply transition-transform duration-150;
+}
+
+.afr-btn-disabled { @apply border border-slate-200 bg-slate-100 text-slate-400 opacity-60 cursor-not-allowed; }

@@ -1,0 +1,174 @@
+<div class="relative">
+  @if (wLabel() && iLabelType() === 'static') {
+    <label [for]="id()" class="text-sm text-gray-dark pl-3 tracking-wider font-semibold">
+      {{ iLabel() }}
+    </label>
+  }
+
+  <div class="relative text-sm">
+    <input
+      [id]="id()"
+      [name]="id()"
+      [value]="selectedDate() ? (selectedDate() | date: currDateFormat()) : ''"
+      (blur)="onTouchedFn()"
+      [disabled]="isDisabled()"
+      (click)="toggleCalendar()"
+      [placeholder]="iLabelType() === 'floating' ? ' ' : 'Выберите дату'"
+      class="text-gray-dark border-2 peer tracking-wider
+            block w-full appearance-none rounded-md border-slate-500
+            px-2 py-1 text-sm focus:border-slate-800 focus:outline-none
+            focus:ring-0"
+      readonly
+    />
+    <fa-icon
+      [icon]="['far', 'calendar-days']"
+      (click)="toggleCalendar()"
+      class="absolute right-2 top-1/2 transform -translate-y-1/2
+            text-gray-400 cursor-pointer"
+    />
+
+    @if (wLabel() && iLabelType() === 'floating') {
+      <label
+        [for]="id()"
+        class="absolute top-2 left-3 px-1 tracking-wider font-semibold text-xs text-slate-500 peer-focus:text-slate-800 bg-white duration-300 transform -translate-y-4
+              transparent peer-placeholder-shown:translate-y-0 peer-focus:-translate-y-4 peer-focus:px-2 peer-focus:text-gray-dark peer-focus:transparent"
+      >
+        {{ iLabel() }}
+      </label>
+    }
+
+    @if (control() && control()?.invalid && (control()?.dirty || control()?.touched)) {
+      <div class="absolute text-sm -bottom-2 px-1 text-red-700 bg-white right-4">
+        <ng-content select="[errorMsg]"></ng-content>
+      </div>
+    }
+  </div>
+
+  <!-- DateTimePopup -->
+  @if (dtTimePopup()) {
+    <div class="absolute top-full right-0 mt-2 z-50 w-68 bg-white rounded-md shadow-lg border border-gray-200">
+      <div class="flex justify-between items-center px-3 py-2 border-b border-gray-200 text-sm shrink-0">
+        <div class="flex items-center gap-1">
+          <button (click)="navigateYear(-1)" class="p-1 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md" title="Предыдущий год">
+            <fa-icon [icon]="['fas', 'angles-left']" />
+          </button>
+          <button (click)="navigateMonth(-1)" class="p-1 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md" title="Предыдущий месяц">
+            <fa-icon [icon]="['fas', 'angle-left']" />
+          </button>
+        </div>
+
+        <span class="font-medium text-gray-800 px-1 select-none">
+          {{ monthData()?.monthName }} {{ monthData()?.year }}
+        </span>
+
+        <div class="flex items-center gap-1">
+          <button (click)="navigateMonth(1)" class="p-1 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md" title="Следующий месяц">
+            <fa-icon [icon]="['fas', 'angle-right']" />
+          </button>
+          <button (click)="navigateYear(1)" class="p-1 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md" title="Следующий год">
+            <fa-icon [icon]="['fas', 'angles-right']" />
+          </button>
+
+          @if (iType() === 'datetime') {
+            <button
+              (click)="changePopupType()"
+              class="ml-1 p-1 text-blue-500 hover:text-blue-700 hover:bg-blue-50 rounded-md transition-colors"
+              [title]="dtPopupType() === 'calendar' ? 'Переключить на время' : 'Переключить на календарь'"
+            >
+              <fa-icon [icon]="['far', dtPopupType() === 'calendar' ? 'alarm-clock' : 'calendar-days']" />
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-hidden">
+        @switch (dtPopupType()) {
+          @case ('calendar') {
+            <!-- Weekdays -->
+            <div class="grid grid-cols-7 gap-1 p-2 bg-gray-50">
+              @for (weekday of weekDays(); track $index) {
+                <div
+                  class="text-center text-xs font-medium"
+                  [class.text-red-500]="weekday.isWeekend"
+                  [class.text-gray-500]="!weekday.isWeekend"
+                >
+                  {{ weekday.dayShort }}
+                </div>
+              }
+            </div>
+
+            <!-- Days grid -->
+            <div class="grid grid-cols-7 gap-1 p-2">
+              @for (day of calendarDays(); track day.timestamp) {
+                <div
+                  class="h-8 w-8 flex items-center justify-center text-sm rounded-full transition-colors font-semibold"
+                  [ngClass]="{
+                    'text-red-300': day.isOtherMonth && day.isWeekend,
+                    'text-gray-400': day.isOtherMonth && !day.isWeekend,
+                    'cursor-pointer text-gray-900 hover:bg-gray-200 hover:text-gray-900': !day.isOtherMonth && !isSelected(day),
+                    'cursor-pointer text-red-600 hover:bg-red-100 hover:text-red-600': !day.isOtherMonth && day.isWeekend && !isSelected(day),
+                    'cursor-not-allowed': day.isOtherMonth,
+                    'bg-blue-400 text-white': !day.isOtherMonth && !day.isWeekend && isSelected(day),
+                    'bg-red-400 text-white': !day.isOtherMonth && day.isWeekend && isSelected(day),
+                  }"
+                  (click)="!day.isOtherMonth && selectDay(day)"
+                >
+                  {{ day.dayNumber }}
+                </div>
+              }
+            </div>
+          }
+          @case ('clock') {
+            <div class="flex justify-center items-center px-3 py-1 border-b border-gray-200 text-sm h-65">
+              <div class="relative">
+                <div class="h-54 w-54">
+                  <svg width="100%" height="100%" viewBox="0 0 200 200" class="select-none">
+                    <circle cx="100" cy="100" r="95" fill="white" stroke="#e5e7eb" stroke-width="2" />
+
+                    @for (minute of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59]; track minute) {
+                      <line x1="100" y1="15" x2="100" y2="20" stroke="#6b7280" stroke-width="1"
+                            [attr.transform]="'rotate(' + (minute * 6) + ' 100 100)'" />
+                    }
+
+                    @for (hour of [0,1,2,3,4,5,6,7,8,9,10,11]; track hour) {
+                      <line x1="100" y1="10" x2="100" y2="20" stroke="#374151" stroke-width="2"
+                            [attr.transform]="'rotate(' + (hour * 30) + ' 100 100)'" />
+                    }
+
+                    @for (hour of [1,2,3,4,5,6,7,8,9,10,11,12]; track hour; let i = $index) {
+                      <text [attr.x]="getHourPositionX(hour)" [attr.y]="getHourPositionY(hour)"
+                            text-anchor="middle" font-size="14" font-weight="500" fill="#111827" class="select-none">
+                        {{ hour }}
+                      </text>
+                    }
+
+                    <line x1="100" y1="100" x2="100" y2="60" stroke="#1f2937" stroke-width="4" stroke-linecap="round"
+                          [attr.transform]="'rotate(' + getHourAngle() + ' 100 100)'"
+                          [attr.opacity]="isDragging && dragMode === 'hour' ? '0.7' : '1'"
+                          class="cursor-pointer"
+                          (mousedown)="startDrag($event, 'hour')" />
+
+                    <line x1="100" y1="100" x2="100" y2="40" stroke="#4b5563" stroke-width="2" stroke-linecap="round"
+                          [attr.transform]="'rotate(' + getMinuteAngle() + ' 100 100)'"
+                          class="cursor-pointer"
+                          (mousedown)="startDrag($event, 'minute')" />
+
+                    <circle cx="100" cy="100" r="4" fill="#1f2937" />
+                  </svg>
+                </div>
+
+                <div class="absolute top-1/2 left-1/2 transform translate-x-4 -translate-y-3">
+                  <div class="bg-gray-200 text-black text-center py-0.5 px-2 rounded-md shadow-lg">
+                    <div class="text-sm font-bold">
+                      {{ currentHours | number:'2.0' }}:{{ currentMinutes | number:'2.0' }}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+        }
+      </div>
+    </div>
+  }
+</div>

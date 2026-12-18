@@ -1,0 +1,163 @@
+<div class="relative">
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- Static Label -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  @if (wLabel() && pLabelType() === 'static') {
+    <label
+      [for]="id()"
+      class="text-sm text-gray-dark pl-3 tracking-wider font-semibold"
+    >
+      {{ pLabel() }}
+    </label>
+  }
+
+  <div class="relative text-sm">
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- Input Field -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <input
+      #searchInput
+      [id]="id()"
+      type="text"
+      [value]="inputValue()"
+      (input)="onInput($any($event).target.value)"
+      (focus)="onFocus()"
+      (blur)="onBlur()"
+      (keydown)="onKeyDown($event)"
+      [disabled]="isDisabled()"
+      [placeholder]="pLabelType() === 'floating' ? ' ' : placeholder()"
+      class="text-gray-dark border-2 peer tracking-wider
+            block w-full appearance-none rounded-md border-slate-500
+            px-2 py-1.5 text-sm focus:border-slate-800 focus:outline-none
+            focus:ring-0 cursor-text
+            pl-3 pr-10 min-h-8"
+      [class.bg-gray-50]="isDisabled()"
+      [class.cursor-not-allowed]="isDisabled()"
+      autocomplete="off"
+      autocorrect="off"
+      autocapitalize="off"
+      spellcheck="false"
+    />
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- Loading Indicator -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    @if (isLoading()) {
+      <span
+        class="absolute right-8 top-1/2 transform -translate-y-1/2 text-gray-400 animate-pulse"
+        aria-hidden="true"
+      >
+        ⏳
+      </span>
+    }
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- Clear Button -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    @if (showClearButton()) {
+      <button
+        type="button"
+        (click)="clearSelection(); $event.stopPropagation()"
+        class="absolute right-8 top-1/2 transform -translate-y-1/2
+              text-gray-400 hover:text-gray-600 text-xs"
+        title="Очистить"
+        tabindex="-1"
+        aria-label="Очистить поле"
+      >
+        ✕
+      </button>
+    }
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- Dropdown Arrow Icon -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <fa-icon
+      [icon]="['fas', dropdownIcon()]"
+      class="absolute right-2 top-1/2 transform -translate-y-1/2
+            text-gray-400 pointer-events-none"
+      aria-hidden="true"
+    />
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- Floating Label -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    @if (wLabel() && pLabelType() === 'floating') {
+      <label
+        [for]="id()"
+        class="absolute top-2 left-3 px-1 tracking-wider font-semibold text-xs text-slate-500
+              pointer-events-none transition-all duration-300 bg-white hide-scrollbar"
+        [class.-translate-y-4]="inputValue()"
+        [class.translate-y-0]="!inputValue()"
+        [class.text-gray-dark]="inputValue()"
+        [class.text-slate-500]="!inputValue()"
+      >
+        {{ pLabel() }}
+      </label>
+    }
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- Validation Error Message -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    @if (control && control.invalid && (control.dirty || control.touched)) {
+      <div
+        class="absolute text-sm -bottom-2 px-1 text-red-700 bg-white right-4"
+        role="alert"
+      >
+        <ng-content select="[errorMsg]"></ng-content>
+      </div>
+    }
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- Suggestions Popup -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  @if (shouldShowPopup()) {
+    <div
+      #popup
+      class="absolute top-full left-0 right-0 mt-1 z-50 bg-white rounded-md shadow-lg border border-gray-200 max-h-64 overflow-y-auto hide-scrollbar"
+      role="listbox"
+      [attr.aria-label]="'Подсказки для ' + pLabel()"
+    >
+      @for (suggestion of suggestions(); track suggestion.value; let i = $index) {
+        <button
+          type="button"
+          [id]="'suggestion-' + i"
+          (click)="selectSuggestion(suggestion)"
+          (mouseenter)="activeIndex.set(i)"
+          class="w-full text-left px-3 py-2 hover:bg-gray-100 transition-colors duration-150
+                focus:outline-none focus:bg-blue-50"
+          [class.bg-blue-50]="i === activeIndex()"
+          role="option"
+          [attr.aria-selected]="i === activeIndex()"
+        >
+          <div class="text-sm text-gray-800 truncate">
+            {{ suggestion.value }}
+          </div>
+
+          @if (config().type === 'party') {
+            <div class="text-xs text-gray-500 truncate mt-0.5">
+              ИНН: {{ $any(suggestion.data)?.inn }}
+              @if (config().partyAddress === 'full') {
+                • {{ $any(suggestion.data)?.address?.unrestricted_value }}
+              } @else {
+                • {{ $any(suggestion.data)?.address?.data?.city }}
+              }
+            </div>
+          }
+
+          @if (config().type === 'bank') {
+            <div class="text-xs text-gray-500 truncate mt-0.5">
+              БИК: {{ $any(suggestion.data)?.bic }}
+            </div>
+          }
+        </button>
+      }
+
+      @empty {
+        <div class="px-3 py-2 text-sm text-gray-500">
+          Ничего не найдено
+        </div>
+      }
+    </div>
+  }
+</div>

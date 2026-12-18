@@ -1,0 +1,34 @@
+<button
+  type="button"
+  class="group relative inline-flex cursor-pointer items-center justify-center overflow-hidden rounded-md font-medium disabled:cursor-not-allowed disabled:bg-slate-700/50"
+  [ngClass]="[getTrackColorClasses(), getSizeClasses(), bStyle()]"
+  [disabled]="disabled()"
+  [attr.aria-haspopup]="isDropdown() ? 'menu' : null"
+  (click)="onBtnClick($event)"
+>
+  <div
+    class="flex h-full w-full items-center justify-center"
+    [class.gap-1.5]="wIcon() && wText()"
+    [class.gap-1]="isDropdown() && !wText()"
+    [class.animate-pulse]="isDirty() && !disabled()"
+  >
+    @if (wIcon()) {
+      <fa-icon [icon]="bIcon()"></fa-icon>
+    }
+    @if (wText()) {
+      <span>
+        {{ bText() }}
+      </span>
+    }
+    @if (isDropdown()) {
+      <fa-icon [icon]="['fas', 'caret-down']" size="sm" class="afr-btn-caret"></fa-icon>
+    }
+  </div>
+  @if (!disabled()) {
+    <div class="absolute inset-0 flex h-full w-full justify-center [transform:skew(-12deg)_translateX(-100%)] group-hover:duration-1000 group-hover:[transform:skew(-12deg)_translateX(100%)]">
+      <div class="relative h-full w-8" [ngClass]="
+        bVariant() === 'outline' || isNeutral() ? 'bg-current/10' : 'bg-white/20'
+      "></div>
+    </div>
+  }
+</button>

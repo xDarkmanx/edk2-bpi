@@ -1,0 +1,12 @@
+<div class="panel">
+  <div class="card">
+    <div class="eyebrow">// session active</div>
+    <h1>Сессия активна</h1>
+    <p>
+      Панель репозитория в разработке — следующий экран: список репозиториев
+      aptly (таблица, поиск, создание).
+    </p>
+    <div class="user mono">@{{ vm.state().user ?? '—' }}</div>
+    <button type="button" class="btn-outline" (click)="vm.logout()">Выйти</button>
+  </div>
+</div>

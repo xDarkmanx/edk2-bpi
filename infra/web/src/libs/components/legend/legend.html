@@ -1,0 +1,42 @@
+<div class="w-full h-full pt-3">
+  <div class="relative border-t-2 border-slate-300 h-3">
+    <div
+      class="absolute text-sm flex gap-1 left-2 -translate-y-3 bg-white px-2 cursor-pointer"
+      (click)="toggle()"
+    >
+      @if (icon()) {
+        <fa-icon [icon]="icon()" class="text-slate-400" />
+      }
+      <span class="font-semibold text-slate-700 whitespace-nowrap tracking-wider">
+        {{ title() }}
+      </span>
+    </div>
+    @if (isCollapse()) {
+      <div>
+        <span class="absolute right-2 -translate-y-3 bg-white px-2">
+          <button
+            class="cursor-pointer"
+            (click)="toggle()"
+          >
+            <fa-icon
+              [icon]="['fas', _expanded() ? 'chevron-up' : 'chevron-down']"
+              class="text-slate-400 transition-transform duration-300"
+            />
+          </button>
+        </span>
+      </div>
+    }
+  </div>
+  <div
+    class="grid transition-all duration-300 ease-in-out w-full h-full"
+    [class.grid-rows-[0fr]]="!_expanded()"
+    [class.grid-rows-[1fr]]="_expanded()"
+  >
+    <div
+      class="min-h-0"
+      [class.overflow-hidden]="isCollapse()"
+    >
+      <ng-content></ng-content>
+    </div>
+  </div>
+</div>

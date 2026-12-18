@@ -1,0 +1,127 @@
+<div class="profile-grid">
+
+  <afr-panel pLabel="Профиль">
+    <div afrPBody class="id-card">
+      <afr-avatar
+        [gravatar]="vm.state().email || null"
+        [initials]="vm.state().user ?? '?'"
+        [size]="88"
+        [round]="true"
+      />
+      <div class="who">
+        <div class="login mono">@{{ vm.state().user ?? '—' }}</div>
+        <div class="email mono">{{ vm.state().email || 'email не задан' }}</div>
+        <div class="role">администратор репозитория</div>
+      </div>
+    </div>
+  </afr-panel>
+
+  <div class="forms">
+
+    <afr-panel pLabel="Gravatar / Email">
+      <div afrPBody class="p-5">
+        <div class="hint">
+          Аватар подтягивается с gravatar.com по MD5 от email.
+          Пустой email — инициалы.
+        </div>
+        <div [formGroup]="emailForm" class="form-row">
+          <afr-input id="prof_email" iLabel="Email" iType="text" formControlName="email" />
+          <afr-button bText="Сохранить" bColor="green" [wIcon]="false" (bClick)="saveEmail()" />
+        </div>
+      </div>
+    </afr-panel>
+
+    <afr-panel pLabel="Смена пароля">
+      <div afrPBody class="p-5">
+        <div class="hint">
+          Минимум 8 символов. После смены все прочие сессии будут завершены.
+        </div>
+        <div [formGroup]="passwordForm" class="flex flex-col gap-3">
+          <afr-input id="prof_old" [wLabel]="true" iLabel="Старый пароль" iType="password" formControlName="old" />
+          <afr-input id="prof_new" [wLabel]="true" iLabel="Новый пароль" iType="password" formControlName="new" />
+          <afr-input id="prof_repeat" [wLabel]="true" iLabel="Повтор нового" iType="password" formControlName="repeat" />
+          <div class="actions">
+            <afr-button bText="Изменить пароль" bColor="green" [wIcon]="false" (bClick)="submitPassword()" />
+          </div>
+        </div>
+      </div>
+    </afr-panel>
+
+    <afr-panel pLabel="Токены доступа (PAT)">
+      <div afrPBody class="p-5">
+        <div class="hint">
+          Токены заменяют сессию при машинном доступе:
+          <code class="mono">curl -H "Authorization: Bearer npat_…" …/api/…</code>.
+          Секрет показывается один раз. Роль токена = роль вашей учётки.
+        </div>
+
+        @for (t of vm.tokens(); track t.id) {
+          <div class="pat-row">
+            <fa-icon [icon]="['fas', 'key']" class="text-xs text-slate-400" />
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="text-[13px] font-semibold text-slate-800">{{ t.name }}</span>
+                <span class="mono text-[11px] text-slate-400">{{ t.prefix }}…</span>
+              </div>
+              <div class="text-[11px] text-slate-400">
+                создан {{ t.created_at | date: 'dd.MM.yyyy' }} ·
+                @if (t.expires_at) {
+                  до {{ t.expires_at | date: 'dd.MM.yyyy' }}
+                } @else {
+                  бессрочно
+                }
+              </div>
+            </div>
+            <button
+              type="button"
+              class="flex shrink-0 items-center text-slate-300 transition hover:text-red-500"
+              title="Отозвать токен"
+              (click)="vm.deleteToken(t.id)"
+            >
+              <fa-icon [icon]="['fas', 'trash-can']" size="2xs" />
+            </button>
+          </div>
+        } @empty {
+          <div class="pat-empty">Токенов нет.</div>
+        }
+
+        <div class="actions">
+          <afr-button bText="Создать токен" bColor="green" [wIcon]="false" (bClick)="openTokenCreate()" />
+        </div>
+      </div>
+    </afr-panel>
+
+  </div>
+
+</div>
+
+<!-- Создание PAT -->
+<afr-dialog id="aptly-token-form" dTitle="Новый токен" [dAction]="true" [btnClose]="true" dSize="max-w-md">
+  <div afrDBody [formGroup]="tokenForm" class="flex flex-col gap-4 px-4 py-4">
+    <afr-input id="tok_name" [wLabel]="true" iLabel="Имя (например ci-upload)" iType="text" formControlName="name" />
+    <afr-input id="tok_ttl" [wLabel]="true" iLabel="Срок жизни, дней (0 — бессрочно)" iType="number" formControlName="ttl" />
+  </div>
+  <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+    <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-token-form')" />
+    <afr-button bText="Создать" bColor="green" [wIcon]="false" (bClick)="submitTokenCreate()" />
+  </div>
+</afr-dialog>
+
+<!-- Секрет (один раз) -->
+<afr-dialog id="aptly-token-secret" dTitle="Секрет токена" [dAction]="true" [btnClose]="false" dSize="max-w-lg">
+  <div afrDBody class="px-4 py-4">
+    <p class="mb-3 text-sm text-slate-600">
+      Скопируйте сейчас — повторно он не показывается:
+    </p>
+    <pre class="mono secret">{{ freshToken() }}</pre>
+  </div>
+  <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+    <afr-button
+      [bText]="copied() ? 'Скопировано' : 'Копировать'"
+      bColor="sky"
+      [wIcon]="false"
+      (bClick)="copyFreshToken()"
+    />
+    <afr-button bText="Закрыть" bColor="slate" [wIcon]="false" (bClick)="closeSecret()" />
+  </div>
+</afr-dialog>

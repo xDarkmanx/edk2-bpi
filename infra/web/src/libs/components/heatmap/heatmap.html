@@ -1,0 +1,92 @@
+@if (grid(); as g) {
+  <div class="overflow-x-auto hide-scrollbar">
+    <svg
+      [attr.viewBox]="'0 0 ' + g.width + ' ' + g.height"
+      class="block"
+      style="width: 100%; height: auto; min-width: 680px; font-size: 9px;"
+    >
+      <!-- Month labels -->
+      <g [attr.transform]="'translate(' + gridLeft + ', 0)'" fill="#94a3b8">
+        @for (m of g.monthLabels; track m.weekIdx) {
+          <text [attr.x]="m.weekIdx * cellSize" [attr.y]="squareSize - 2">{{ m.label }}</text>
+        }
+      </g>
+
+      <!-- Day labels -->
+      <g [attr.transform]="'translate(0, ' + gridTop + ')'" fill="#94a3b8">
+        <text [attr.y]="1 * cellSize + squareSize - 2">{{ dayLabel(1) }}</text>
+        <text [attr.y]="3 * cellSize + squareSize - 2">{{ dayLabel(3) }}</text>
+        <text [attr.y]="5 * cellSize + squareSize - 2">{{ dayLabel(5) }}</text>
+      </g>
+
+      <!-- Grid -->
+      <g
+        [attr.transform]="'translate(' + gridLeft + ', ' + gridTop + ')'"
+        (mouseover)="onCellOver($event)"
+        (mouseleave)="onCellOut()"
+        (focus)="onCellOver($event)"
+        (blur)="onCellOut()"
+      >
+        @for (week of g.weeks; track $index) {
+          <g [attr.transform]="'translate(' + ($index * cellSize) + ', 0)'">
+            @for (day of week; track $index) {
+              <rect
+                class="transition-opacity duration-100 hover:opacity-70"
+                [attr.y]="$index * cellSize"
+                [attr.width]="squareSize"
+                [attr.height]="squareSize"
+                [attr.rx]="2"
+                [attr.fill]="day.visible ? colors[day.colorIndex] : colors[0]"
+                [attr.fill-opacity]="day.visible ? 1 : 0.6"
+                [attr.data-tip]="day.visible ? day.tooltip : null"
+              />
+            }
+          </g>
+        }
+      </g>
+    </svg>
+  </div>
+
+  <!-- Footer: stats + legend -->
+  <div class="mt-2 flex flex-col gap-2 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span>{{ totalLabel() }}</span>
+      @if (totalRepos(); as r) {
+        <span class="text-slate-300">·</span>
+        <span><span class="font-medium text-slate-700">{{ r }}</span> {{ i18n.t('profile.activity.total_repos') }}</span>
+      }
+      @if (currentStreak(); as cs) {
+        <span class="text-slate-300">·</span>
+        <span><span class="font-medium text-slate-700">{{ cs }}</span> {{ i18n.t('profile.activity.current_streak') }}</span>
+      }
+      @if (longestStreak(); as ls) {
+        <span class="text-slate-300">·</span>
+        <span><span class="font-medium text-slate-700">{{ ls }}</span> {{ i18n.t('profile.activity.longest_streak') }}</span>
+      }
+    </div>
+    <div class="flex items-center gap-1.5">
+      <span>{{ i18n.t('profile.activity.less') }}</span>
+      <div class="flex items-center gap-0.5">
+        @for (c of colors; track $index) {
+          <span
+            class="inline-block rounded-md"
+            [style.width.px]="squareSize"
+            [style.height.px]="squareSize"
+            [style.backgroundColor]="c"
+          ></span>
+        }
+      </div>
+      <span>{{ i18n.t('profile.activity.more') }}</span>
+    </div>
+  </div>
+
+  <!-- Floating tooltip -->
+  @if (tipText(); as tip) {
+    <div
+      class="pointer-events-none fixed z-50 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-lg"
+      [style.left.px]="tipX()"
+      [style.top.px]="tipY()"
+      style="transform: translate(-50%, calc(-100% - 6px));"
+    >{{ tip }}</div>
+  }
+}

@@ -1,0 +1,24 @@
+<div class="relative inline-flex">
+  <div
+    class="inline-flex cursor-pointer"
+    aria-haspopup="menu"
+    [attr.aria-expanded]="open()"
+    (click)="onTriggerClick()"
+  >
+    <ng-content></ng-content>
+  </div>
+
+  @if (open()) {
+    <div
+      [ngClass]="panelClasses()"
+      [style.width]="panelWidthPx()"
+      [style.maxHeight]="panelMaxHeightPx()"
+      role="menu"
+      tabindex="-1"
+      (click)="onPanelClick()"
+      (keydown)="onPanelKeydown($event)"
+    >
+      <ng-content select="[afrDdBody]"></ng-content>
+    </div>
+  }
+</div>

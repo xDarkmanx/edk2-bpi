@@ -1,0 +1,5 @@
+# Контекст сборки caddy-образа: web нужен, но без локального мусора.
+web/node_modules
+web/dist
+web/.angular
+data

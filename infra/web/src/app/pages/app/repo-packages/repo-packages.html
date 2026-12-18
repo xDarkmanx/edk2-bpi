@@ -1,0 +1,80 @@
+<div class="flex flex-col gap-4">
+
+  <afr-panel [pLabel]="'Пакеты · ' + repo" [isProcess]="vm.state().loading">
+    <div afrPHeaderAction class="flex items-center gap-2">
+      <input
+        type="text"
+        class="search"
+        placeholder="Поиск: имя, версия, arch…"
+        [value]="vm.search()"
+        (input)="vm.search.set(inputValue($event))"
+      />
+      <afr-button bText="← Репозитории" bColor="slate" [wIcon]="false" [routerLink]="['/app/repos']" />
+    </div>
+
+    <div afrPBody class="pkg-body">
+      @if (vm.state().loading && vm.state().items.length === 0) {
+        <div class="state-text">Загрузка…</div>
+      } @else if (vm.state().error; as err) {
+        <div class="state-text state-error">{{ err }}</div>
+      } @else if (vm.state().items.length === 0) {
+        <div class="state-text">В репозитории нет пакетов — добавьте их через раздел «Загрузка».</div>
+      } @else {
+        <afr-datatable [data]="rows()" [doSelect]="false">
+          <ng-container afrDtCol dthName="Пакет" field="name" [sortable]="true">
+            <ng-template #dtCellTpl let-row="row">
+              <span class="name mono">{{ row.name }}</span>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="Версия" field="version" [sortable]="true" width="12rem">
+            <ng-template #dtCellTpl let-row="row">
+              <span class="mono">{{ row.version }}</span>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="Архитектура" field="arch" [sortable]="true" width="10rem">
+            <ng-template #dtCellTpl let-row="row">
+              <div class="w-full text-center"><span class="mono">{{ row.arch }}</span></div>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="Тип" field="ptype" [sortable]="true" width="7rem">
+            <ng-template #dtCellTpl let-row="row">
+              <div class="w-full text-center">
+                <afr-badge [variant]="row.ptype === 'source' ? 'warning' : 'success'">
+                  {{ row.ptype }}
+                </afr-badge>
+              </div>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="" field="actions" width="5rem">
+            <ng-template #dtCellTpl let-row="row">
+              <div class="flex items-center justify-end gap-1">
+                <button
+                  type="button"
+                  class="icon-btn danger"
+                  (click)="askDelete(row)"
+                  title="Удалить из репозитория"
+                >&#128465;</button>
+              </div>
+            </ng-template>
+          </ng-container>
+        </afr-datatable>
+      }
+    </div>
+  </afr-panel>
+
+  <!-- Подтверждение удаления пакета -->
+  <afr-dialog id="aptly-pkg-delete" dTitle="Удалить пакет из репозитория?" [dAction]="true" [btnClose]="true" dSize="max-w-md">
+    <div afrDBody class="px-4 py-4">
+      <p class="text-sm text-slate-600">
+        <span class="mono font-semibold">{{ pendingDelete()?.name }} {{ pendingDelete()?.version }}</span>
+        будет удалён из репозитория «{{ repo }}».
+        Файл останется в pool и в других репозиториях, куда добавлен.
+      </p>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-pkg-delete')" />
+      <afr-button bText="Удалить" bColor="red" [wIcon]="false" (bClick)="confirmDelete()" />
+    </div>
+  </afr-dialog>
+
+</div>

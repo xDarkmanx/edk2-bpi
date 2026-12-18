@@ -1,0 +1,74 @@
+<div class="shell">
+
+  <aside class="sidebar">
+    <a class="brand" routerLink="/app/repos">
+      <svg width="26" height="26" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+        <defs>
+          <linearGradient id="nx-shell" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#0ea5e9" />
+            <stop offset="1" stop-color="#6366f1" />
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="32" height="32" rx="8" fill="url(#nx-shell)" />
+        <path d="M10 10 L10 22 L22 22" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M14 16 L21 9" stroke="white" stroke-width="3" stroke-linecap="round" />
+        <circle cx="22" cy="22" r="2.5" fill="white" />
+      </svg>
+      <span>Aptly<span class="dim">·panel</span></span>
+    </a>
+
+    <nav class="menu">
+      @for (item of nav; track item.link) {
+        <a class="item" [routerLink]="item.link" routerLinkActive="active">
+          <fa-icon [icon]="item.icon" />
+          <span>{{ item.label }}</span>
+        </a>
+      }
+      @if (isAdmin()) {
+        <div class="menu-sep"></div>
+        @for (item of navAdmin; track item.link) {
+          <a class="item" [routerLink]="item.link" routerLinkActive="active">
+            <fa-icon [icon]="item.icon" />
+            <span>{{ item.label }}</span>
+          </a>
+        }
+      }
+    </nav>
+
+    <div class="side-foot mono">aptly {{ system.version() || '…' }}</div>
+  </aside>
+
+  <div class="main">
+
+    <header class="topbar">
+      <div class="crumb mono">// aptly control plane</div>
+      <div class="user">
+        <afr-dropdown placement="bottom-end" panelClass="user-menu" [panelWidth]="190">
+          <afr-avatar
+            [gravatar]="auth.state().email || null"
+            [initials]="auth.state().user ?? '?'"
+            [size]="34"
+            [round]="true"
+          />
+          <div afrDdBody class="menu-body">
+            <div class="menu-head mono">@{{ auth.state().user ?? '—' }}</div>
+            <a class="menu-item" routerLink="/app/profile">
+              <fa-icon [icon]="['fas', 'user']" />
+              <span>Профиль</span>
+            </a>
+            <button type="button" class="menu-item danger" (click)="auth.logout()">
+              <fa-icon [icon]="['fas', 'right-from-bracket']" />
+              <span>Выйти</span>
+            </button>
+          </div>
+        </afr-dropdown>
+      </div>
+    </header>
+
+    <main class="content">
+      <router-outlet />
+    </main>
+
+  </div>
+
+</div>

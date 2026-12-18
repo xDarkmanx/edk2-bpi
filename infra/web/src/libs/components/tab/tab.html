@@ -1,0 +1,80 @@
+<div class="bg-blue-600 w-full h-full grid grid-rows-[auto_1fr] rounded-md shadow-lg">
+  <ul class="flex space-x-0.5 mt-3 mx-3">
+    @for( tab of tabs; track $index ) {
+      <li
+        class="flex items-center
+          rounded-t-md h-6 text-sm font-semibold tracking-wider
+          cursor-pointer hover:bg-blue-400 hover:text-white"
+        [ngClass]="{
+          'bg-blue-500 text-white': isActive() !== $index,
+          'bg-white text-black border-b border-b-blue-600': isActive() === $index
+        }"
+        (click)="doSetActiveTab($index)"
+      >
+        <div
+          class="px-6"
+          [ngClass]="{
+            'grid grid-cols-[auto_1fr] gap-1': tab.wIcon,
+            'flex items-center justify-center': !tab.wIcon
+          }"
+        >
+          @if (tab.wIcon()) {
+            <fa-icon [icon]="tab.wIcon()"></fa-icon>
+          }
+          <div class="flex items-center justify-center w-full">{{ tab.tabTitle() }}</div>
+          @if (tab.count() !== null) {
+            <span class="ml-1">
+              <afr-badge variant="sky" [count]="tab.count()"></afr-badge>
+            </span>
+          }
+        </div>
+      </li>
+    }
+  </ul>
+  <div
+    class="bg-white rounded-md"
+  >
+  @for( tab of tabs; track $index) {
+    @if ($index === isActive()) {
+      <div
+        class="grid w-full h-full"
+        [ngClass]="{
+          'grid-rows-[auto_1fr_auto]': tab.wToolbarTop() && tab.wToolbarBottom(),
+          'grid-rows-[1fr_auto]': !tab.wToolbarTop() && tab.wToolbarBottom(),
+          'grid-rows-[auto_1fr]': tab.wToolbarTop() && !tab.wToolbarBottom(),
+          'grid-rows-1': !tab.wToolbarTop() && !tab.wToolbarBottom()
+        }"
+      >
+        @if (tab.wToolbarTop()) {
+          <div class="h-13 bg-white px-1 rounded-t-md flex items-center">
+            <div class="p-1 z-50 h-10 flex w-full items-center justify-between gap-1 rounded-md bg-white/90 backdrop-blur-sm border border-slate-200 shadow-md">
+              <ng-template [ngTemplateOutlet]="tab.tToolbarTopTpl"></ng-template>
+            </div>
+          </div>
+        }
+
+        @if (tab.tBodyTpl) {
+          <div
+            class="p-1 bg-white w-fill h-full"
+            [ngClass]="{
+              'rounded-t-md': !tab.wToolbarTop() && tab.wToolbarBottom(),
+              'rounded-b-md': tab.wToolbarTop() && !tab.wToolbarBottom(),
+              'rounded-md': !tab.wToolbarTop() && !tab.wToolbarBottom()
+            }"
+          >
+            <ng-template [ngTemplateOutlet]="tab.tBodyTpl"></ng-template>
+          </div>
+        }
+
+        @if (tab.wToolbarBottom()) {
+          <div class="h-13 bg-white px-1 pb-1 rounded-b-md flex items-center">
+            <div class="p-1 z-50 h-10 flex w-full items-center justify-between gap-1 rounded-md bg-white/90 backdrop-blur-sm border border-slate-200 shadow-md">
+              <ng-template [ngTemplateOutlet]="tab.tToolbarBottomTpl"></ng-template>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  }
+  </div>
+</div>

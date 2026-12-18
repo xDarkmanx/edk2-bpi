@@ -1,0 +1,86 @@
+<div class="relative w-full" [ngClass]="iStyle()">
+  @if (wLabel() && iLabelType() === 'static') {
+    <label [for]="id()" class="text-sm text-gray-dark pl-3 tracking-wider font-semibold">{{ iLabel() }}</label>
+  }
+
+  <div class="relative text-sm">
+    <button
+      type="button"
+      [id]="id()"
+      [disabled]="isDisabled"
+      (click)="togglePopup()"
+      (blur)="onTouchedFn()"
+      class="text-gray-dark border-2 peer tracking-wider block w-full appearance-none rounded-md border-slate-500 px-2 py-0.5 text-sm focus:border-slate-800 focus:outline-none focus:ring-0 cursor-pointer text-left pl-7 pr-[2.5rem] min-h-8"
+      [class.bg-gray-50]="isDisabled"
+      [class.cursor-not-allowed]="isDisabled"
+    >
+      @if (selectedIcon()) {
+        <fa-icon [icon]="[selectedIcon()!.prefix, selectedIcon()!.label]" class="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-700" />
+      } @else {
+        @if (iLabelType() !== 'floating') {
+          <fa-icon [icon]="['far', 'image']" class="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400" />
+        }
+      }
+
+      <span class="block truncate text-left">
+        @if (selectedIcon()) {
+          <span class="font-mono text-gray-700">{{ selectedIcon()!.prefix }} {{ selectedIcon()!.label }}</span>
+        } @else if (iLabelType() !== 'floating') {
+          <span class="text-gray-400">{{ placeholder() }}</span>
+        }
+      </span>
+
+      @if (selectedIcon() && !isDisabled) {
+        <span (click)="clearSelection(); $event.stopPropagation()" class="absolute right-8 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs cursor-pointer" title="Очистить">✕</span>
+      }
+
+      <fa-icon [icon]="['fas', isPopupOpen() ? 'chevron-up' : 'chevron-down']" class="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400" />
+    </button>
+
+    @if (wLabel() && iLabelType() === 'floating') {
+      <label
+        [for]="id()"
+        class="absolute top-2 left-3 px-1 tracking-wider font-semibold text-xs text-slate-500 pointer-events-none transition-all duration-300 bg-white"
+        [class.-translate-y-4]="selectedIcon()"
+        [class.translate-y-0]="!selectedIcon()"
+        [class.text-gray-dark]="selectedIcon()"
+        [class.text-slate-500]="!selectedIcon()"
+      >
+        {{ iLabel() }}
+      </label>
+    }
+
+    @if (errorMessage) {
+      <div
+        class="absolute text-sm -bottom-2 px-1 text-red-700 bg-white right-4"
+      >
+        <ng-content select="[errorMsg]"></ng-content>
+      </div>
+    }
+  </div>
+
+  @if (isPopupOpen()) {
+    <div class="absolute top-full right-0 mt-2 z-50 max-w-[16rem] bg-white rounded-md shadow-lg border border-gray-200">
+      <div class="p-2 border-b border-gray-200">
+        <input #searchInput type="text" placeholder="Поиск иконки..." [value]="searchTerm()" (input)="onSearchChange($any($event).target.value)" class="w-full px-2 py-1 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm" (click)="$event.stopPropagation()" />
+      </div>
+      <div class="hide-scrollbar max-h-64 overflow-y-auto p-2">
+        <div class="grid grid-cols-6 gap-1">
+          @for (icon of visibleIcons(); track $index) {
+            <button type="button" (click)="selectIcon(icon)" class="flex flex-col items-center justify-center p-1 rounded-md hover:bg-gray-100 transition-colors duration-150 focus:outline-none focus:ring-1 focus:ring-blue-500" [class.bg-blue-50]="selectedIcon()?.name === icon.name" [title]="icon.label">
+              <fa-icon [icon]="[icon.prefix, icon.label]" class="text-gray-700 mb-0.5" />
+            </button>
+          } @empty {
+            <div class="col-span-6 p-4 text-center text-sm text-gray-500">
+              @if (searchTerm()) { <p>Не найдено по запросу "{{ searchTerm() }}"</p> } @else { <p>Нет иконок</p> }
+            </div>
+          }
+        </div>
+        @if (renderedCount() < filteredIcons().length) {
+          <div class="p-2 text-center text-xs text-gray-500 border-t border-gray-200">Загружено {{ renderedCount() }} из {{ filteredIcons().length }}</div>
+        }
+      </div>
+      <div class="p-2 border-t border-gray-200 text-xs text-gray-500 text-center">Всего иконок: {{ allIcons().length }}</div>
+    </div>
+  }
+</div>

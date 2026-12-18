@@ -1,0 +1,5 @@
+# Angular-приложение в разработке (npm run start, :4200); node_modules
+# не должен попадать в контекст сборки aptly.
+web
+data
+src

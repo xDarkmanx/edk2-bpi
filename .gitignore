@@ -21,3 +21,8 @@ BL33_AP_UEFI.Fv
 *.swp
 *~
 __pycache__/
+
+# infra/: runtime state of the aptly stack — repository database, GPG signing
+# keys, gateway database; .env carries the site address and ACME email
+/infra/data/
+/infra/.env

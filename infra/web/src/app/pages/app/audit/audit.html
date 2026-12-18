@@ -1,0 +1,62 @@
+<div class="flex flex-col gap-4">
+
+  <afr-panel pLabel="Аудит действий" [isProcess]="vm.state().loading">
+    <div afrPHeaderAction class="flex items-center gap-2">
+      <input
+        type="text"
+        class="search"
+        placeholder="Поиск: логин, путь, метод, статус…"
+        [value]="vm.search()"
+        (input)="vm.search.set(inputValue($event))"
+      />
+      <afr-button bText="Обновить" bColor="slate" [wIcon]="false" (bClick)="vm.load()" />
+    </div>
+
+    <div afrPBody class="audit-body">
+      @if (vm.state().loading && vm.state().items.length === 0) {
+        <div class="state-text">Загрузка…</div>
+      } @else if (vm.state().error; as err) {
+        <div class="state-text state-error">{{ err }}</div>
+      } @else if (vm.state().items.length === 0) {
+        <div class="state-text">Журнал пуст.</div>
+      } @else {
+        <afr-datatable
+          [data]="rows()"
+          [doSelect]="false"
+          [dtPagination]="true"
+          [dtPageSize]="vm.pageSize()"
+          [dtTotal]="vm.state().total"
+          (pageChange)="vm.onPage($event)"
+          (pageSizeChange)="vm.onPageSize($event)"
+        >
+          <ng-container afrDtCol dthName="Время" field="created_at" [sortable]="true" width="12rem">
+            <ng-template #dtCellTpl let-row="row">
+              <div class="w-full text-center"><span class="mono date">{{ row.created_at | date: 'yyyy-MM-dd HH:mm:ss' }}</span></div>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="Пользователь" field="login" [sortable]="true" width="11rem">
+            <ng-template #dtCellTpl let-row="row">
+              <div class="w-full text-center"><span class="mono login">@{{ row.login }}</span></div>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="Метод" field="method" [sortable]="true" width="7rem">
+            <ng-template #dtCellTpl let-row="row">
+              <div class="w-full text-center"><span [class]="'method m-' + row.method.toLowerCase()">{{ row.method }}</span></div>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="Путь" field="path">
+            <ng-template #dtCellTpl let-row="row">
+              <span class="mono path">{{ row.path }}</span>
+            </ng-template>
+          </ng-container>
+          <ng-container afrDtCol dthName="Статус" field="status" [sortable]="true" width="8rem">
+            <ng-template #dtCellTpl let-row="row">
+              <div class="w-full text-center"><afr-badge [variant]="statusVariant(row.status)">{{ row.status }}</afr-badge></div>
+            </ng-template>
+          </ng-container>
+        </afr-datatable>
+      }
+    </div>
+  </afr-panel>
+
+</div>

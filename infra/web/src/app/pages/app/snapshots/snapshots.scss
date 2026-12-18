@@ -1,0 +1,87 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.page-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+}
+
+/* Панель растягивается на всю высоту области контента */
+.page-col afr-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+
+  ::ng-deep > div:first-child {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.snap-body {
+  flex: 1;
+  padding: 14px 14px 0;
+  min-height: 120px;
+}
+
+.search {
+  width: 17rem;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  padding: 7px 12px;
+  font-size: 13px;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.search:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+}
+
+.repo-select {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  padding: 8px 12px;
+  font-size: 13.5px;
+  outline: none;
+  font-family: inherit;
+  background: white;
+}
+
+.field-label {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #334155;
+  margin-bottom: 6px;
+}
+
+.state-text {
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: #94a3b8;
+  border-radius: 8px;
+}
+
+.state-text.border-dashed {
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+}
+
+.state-error {
+  color: #dc2626;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', monospace;
+}

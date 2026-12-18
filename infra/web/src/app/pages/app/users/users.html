@@ -1,0 +1,123 @@
+<div class="page-col">
+
+  <afr-panel pLabel="Пользователи" [isProcess]="store.users().length === 0 && store.loading()">
+    <div afrPHeaderAction class="flex items-center gap-2">
+      <input
+        type="text"
+        class="search"
+        placeholder="Поиск: логин, email…"
+        [value]="search()"
+        (input)="search.set(inputValue($event))"
+      />
+      <afr-button bText="Создать" bColor="green" [wIcon]="false" (bClick)="openCreate()" />
+    </div>
+
+    <div afrPBody class="users-body">
+      @if (store.loading() && vm().length === 0) {
+        <div class="state-text">Загрузка…</div>
+      } @else if (store.error(); as err) {
+        <div class="state-text state-error">{{ err }}</div>
+      } @else if (vm().length === 0) {
+        <div class="state-text border-dashed">Пользователей нет.</div>
+      } @else {
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          @for (u of vm(); track u.id) {
+            <div class="group cursor-pointer rounded-md border border-slate-200 bg-white px-3 py-2.5 transition hover:border-sky-300 hover:shadow-sm"
+                 (click)="openUser(u)" title="Открыть профиль">
+              <div class="flex items-center gap-2.5">
+                <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md"
+                     [class]="u.role === 'admin' ? 'bg-indigo-50' : 'bg-slate-100'">
+                  <fa-icon
+                    [icon]="u.role === 'admin' ? ['fas', 'user-shield'] : ['fas', 'user']"
+                    [class]="u.role === 'admin' ? 'text-sm text-indigo-600' : 'text-sm text-slate-500'"
+                  />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-1.5">
+                    <span class="truncate text-[13px] font-semibold text-slate-900" [title]="u.login">
+                      {{ u.login }}
+                    </span>
+                    <button
+                      type="button"
+                      class="flex shrink-0 items-center text-slate-300 transition hover:text-red-500"
+                      title="Удалить пользователя"
+                      (click)="askDelete(u); $event.stopPropagation()"
+                    >
+                      <fa-icon [icon]="['fas', 'trash-can']" size="2xs" />
+                    </button>
+                  </div>
+                  <div class="mt-1 flex items-center gap-1 text-[11px] text-slate-400">
+                    <span class="rounded px-1.5 py-0.5 font-mono"
+                          [class]="u.role === 'admin' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100'">
+                      {{ u.role }}
+                    </span>
+                    <span class="truncate font-mono">{{ u.email || '—' }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-2 flex items-center gap-2 border-t border-slate-50 pt-1.5">
+                @if (u.login !== me()) {
+                  <button type="button" class="mini" (click)="toggleRole(u); $event.stopPropagation()" title="Переключить роль">
+                    {{ u.role === 'admin' ? '→ viewer' : '→ admin' }}
+                  </button>
+                }
+                <button type="button" class="mini ml-auto" (click)="openReset(u); $event.stopPropagation()">пароль</button>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </afr-panel>
+
+  <!-- Создание пользователя -->
+  <afr-dialog id="aptly-user-form" dTitle="Новый пользователь" [dAction]="true" [btnClose]="true" dSize="max-w-lg">
+    <div afrDBody [formGroup]="form" class="flex flex-col gap-4 px-4 py-4">
+      <afr-input id="u_login" [wLabel]="true" iLabel="Логин" iType="text" formControlName="login" />
+      <afr-input id="u_pass" [wLabel]="true" iLabel="Пароль (мин. 8)" iType="password" formControlName="password" />
+      <afr-input id="u_email" [wLabel]="true" iLabel="Email (gravatar)" iType="text" formControlName="email" />
+      <div>
+        <label class="field-label" for="u_role">Роль</label>
+        <select id="u_role" class="repo-select" formControlName="role">
+          <option value="viewer">viewer — только чтение</option>
+          <option value="admin">admin — полное управление</option>
+        </select>
+      </div>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-user-form')" />
+      <afr-button bText="Создать" bColor="green" [wIcon]="false" (bClick)="submitCreate()" />
+    </div>
+  </afr-dialog>
+
+  <!-- Сброс пароля -->
+  <afr-dialog id="aptly-user-reset" dTitle="Сброс пароля" [dAction]="true" [btnClose]="true" dSize="max-w-md">
+    <div afrDBody class="flex flex-col gap-4 px-4 py-4">
+      <p class="text-sm text-slate-600">
+        Новый пароль для <span class="mono font-semibold">{{ pending()?.login }}</span>.
+        Все его сессии будут завершены.
+      </p>
+      <afr-input id="u_newpass" [wLabel]="true" iLabel="Новый пароль (мин. 8)" iType="password" [formControl]="resetControl" />
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-user-reset')" />
+      <afr-button bText="Сбросить" bColor="red" [wIcon]="false" (bClick)="submitReset()" />
+    </div>
+  </afr-dialog>
+
+  <!-- Удаление -->
+  <afr-dialog id="aptly-user-delete" dTitle="Удалить пользователя?" [dAction]="true" [btnClose]="true" dSize="max-w-md">
+    <div afrDBody class="px-4 py-4">
+      <p class="text-sm text-slate-600">
+        Пользователь <span class="mono font-semibold">{{ pendingDelete()?.login }}</span>
+        и его сессии/PAT будут удалены.
+      </p>
+    </div>
+    <div afrDAcct class="flex items-center justify-end gap-2 px-4 py-3">
+      <afr-button bText="Отмена" bColor="slate" [wIcon]="false" (bClick)="dialog.close('aptly-user-delete')" />
+      <afr-button bText="Удалить" bColor="red" [wIcon]="false" (bClick)="confirmDelete()" />
+    </div>
+  </afr-dialog>
+
+</div>

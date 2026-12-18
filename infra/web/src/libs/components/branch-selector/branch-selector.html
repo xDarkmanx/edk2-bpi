@@ -1,0 +1,111 @@
+<div class="relative">
+  <!-- Trigger button -->
+  <button
+    type="button"
+    class="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:border-sky-400 focus:outline-none"
+    (click)="toggleMenu()"
+  >
+    <fa-icon
+      [icon]="currentRefType() === 'tag' ? ['fas', 'tag'] : ['fas', 'code-branch']"
+      class="text-slate-400"
+    />
+    <span class="max-w-[160px] truncate">{{ currentRef()?.name }}</span>
+    <fa-icon [icon]="['fas', 'caret-down']" class="text-xs text-slate-400" />
+  </button>
+
+  <!-- Dropdown panel -->
+  @if (menuOpen()) {
+    <div
+      class="absolute left-0 top-full z-50 mt-1 w-72 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg"
+    >
+      <!-- Search input -->
+      <div class="relative border-b border-slate-100">
+        <fa-icon
+          [icon]="['fas', 'magnifying-glass']"
+          class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400"
+        />
+        <input
+          type="text"
+          class="w-full py-2 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none"
+          [placeholder]="selectedTab() === 'branches' ? 'Filter branches...' : 'Filter tags...'"
+          [value]="searchTerm()"
+          (input)="onSearch($event)"
+          (keydown)="onKeydown($event)"
+        />
+      </div>
+
+      <!-- Tabs: Branches | Tags -->
+      <div class="flex border-b border-slate-100">
+        <button
+          type="button"
+          class="flex flex-1 items-center justify-center gap-1.5 border-b-2 py-2 text-sm font-medium transition-colors"
+          [class]="
+            selectedTab() === 'branches'
+              ? 'border-sky-500 text-sky-700'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          "
+          (click)="switchTab('branches')"
+        >
+          <fa-icon [icon]="['fas', 'code-branch']" class="text-xs" />
+          Branches
+        </button>
+        <button
+          type="button"
+          class="flex flex-1 items-center justify-center gap-1.5 border-b-2 py-2 text-sm font-medium transition-colors"
+          [class]="
+            selectedTab() === 'tags'
+              ? 'border-sky-500 text-sky-700'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          "
+          (click)="switchTab('tags')"
+        >
+          <fa-icon [icon]="['fas', 'tag']" class="text-xs" />
+          Tags
+        </button>
+      </div>
+
+      <!-- Item list -->
+      <div class="hide-scrollbar max-h-72 overflow-y-auto py-1" [attr.data-branch-list]="''">
+        @for (item of filteredItems(); track item.name; let i = $index) {
+          <button
+            type="button"
+            class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm"
+            [class]="
+              activeIndex() === i
+                ? 'bg-sky-50 text-sky-700'
+                : item.name === selected()
+                  ? 'text-sky-700'
+                  : 'text-slate-700 hover:bg-slate-50'
+            "
+            [attr.data-index]="i"
+            (click)="selectItem(item)"
+            (mouseenter)="activeIndex.set(i)"
+          >
+            <span class="flex-1 truncate">{{ item.name }}</span>
+            @if (item.isDefault) {
+              <span class="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500">
+                Default
+              </span>
+            }
+            @if (item.name === selected()) {
+              <fa-icon [icon]="['fas', 'check']" class="shrink-0 text-xs text-sky-500" />
+            }
+          </button>
+        } @empty {
+          <div class="px-3 py-6 text-center text-sm text-slate-400">No results</div>
+        }
+      </div>
+
+      <!-- View all link -->
+      <div class="border-t border-slate-100">
+        <a
+          [routerLink]="selectedTab() === 'branches' ? viewAllLink() : viewAllTagsLink()"
+          class="block px-3 py-2 text-center text-sm text-sky-600 hover:bg-slate-50"
+          (click)="menuOpen.set(false)"
+        >
+          {{ selectedTab() === 'branches' ? 'View all branches' : 'View all tags' }}
+        </a>
+      </div>
+    </div>
+  }
+</div>

@@ -1,0 +1,19 @@
+@switch (viewMode()) {
+  @case ('legacy') {
+    <afr-treeview-legacy
+      [data]="data()"
+      [collapseIcon]="collapseIcon()"
+      [expandIcon]="expandIcon()"
+      [nodeView]="nodeView"
+      (selChange)="selChange.emit($event)"
+    >
+    </afr-treeview-legacy>
+  }
+  @case ('chart') {
+    <afr-treeview-chart
+      [data]="data()"
+      [nodeView]="nodeView"
+      (addRoot)="addRoot.emit($event)"
+    ></afr-treeview-chart>
+  }
+}

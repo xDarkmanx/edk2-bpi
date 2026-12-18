@@ -1,0 +1,111 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+/* Корень шаблона на всю высоту области контента */
+:host > .flex {
+  height: 100%;
+}
+
+/* Панель — flex-колонка на всю высоту; скролл и паддинги — внутри afr-datatable */
+:host afr-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+
+  ::ng-deep > div:first-child {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.audit-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px;
+}
+
+/* Кит-дататейбл: 1fr-строка без minmax(0,…) растёт от контента и клиппится
+   карточкой — заставляем трек зажаться, тогда внутренний overflow-y-auto
+   (hide-scrollbar) заработает. */
+.audit-body ::ng-deep afr-datatable > div:first-child {
+  grid-template-rows: auto minmax(0, 1fr) !important;
+}
+
+.search {
+  width: 17rem;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  padding: 7px 12px;
+  font-size: 13px;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.search:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+}
+
+.state-text {
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: #94a3b8;
+}
+
+.state-error {
+  color: #dc2626;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.date {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.login {
+  font-size: 12.5px;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.path {
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.method {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.m-get {
+  color: #0284c7;
+  background: #e0f2fe;
+}
+
+.m-post {
+  color: #059669;
+  background: #d1fae5;
+}
+
+.m-put {
+  color: #b45309;
+  background: #fef3c7;
+}
+
+.m-delete {
+  color: #dc2626;
+  background: #fee2e2;
+}

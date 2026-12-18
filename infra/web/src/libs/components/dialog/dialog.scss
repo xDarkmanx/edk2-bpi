@@ -1,0 +1,9 @@
+@reference "tailwindcss";
+
+:host {
+  @apply contents;
+}
+
+dialog::backdrop {
+  @apply backdrop-blur-xs;
+}

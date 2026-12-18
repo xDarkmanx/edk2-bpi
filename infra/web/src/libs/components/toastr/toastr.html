@@ -1,0 +1,24 @@
+<!-- toastr.html -->
+<div class="absolute top-13 right-2.5 space-y-1 z-[1000]">
+  @for (notify of notifyData; track notify.id) {
+    <div
+      class="border-l-4 bg-white w-[18rem] h-[4.25rem] shadow-2xl rounded-md px-1 animate-fade-in-down"
+      [ngClass]="{
+        'border-l-red-500': notify.severity === 'error',
+        'border-l-amber-500': notify.severity === 'warning',
+        'border-l-green-600': notify.severity === 'success',
+        'border-l-blue-700': notify.severity === 'info'
+      }"
+    >
+      <div class="grid grid-rows-[auto_1fr] text-xs h-full gap-0.5">
+        <div class="h-4 w-full flex justify-between px-1 items-center gap-1 border-b border-b-slate-600">
+          <div class="h-4 line-clamp-1 font-semibold tracking-wider">{{ notify.title }}</div>
+          <button class="ml-4 cursor-pointer" (click)="closeNotify(notify.id)">
+            <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+          </button>
+        </div>
+        <div class="line-clamp-3 tracking-wider text-justify">{{ notify.msg }}</div>
+      </div>
+    </div>
+  }
+</div>
