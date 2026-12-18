@@ -119,7 +119,8 @@ sources/
     Platform/BananaPi/BPI-R4/   DSC/FDF платы, HII (ID EEPROM), DeviceTree/ (DTS из ядра Linux)
   atf/, edk2/      деревья TF-A и EDK2 (создаются make fetch-all, пересоздаются)
 infra/            APT-сервер (aptly + гейтвей + панель) и будущий HTTP Boot — см. infra/README_ru.md
-docs/             установка, использование, разработка (английский; *_ru.md — русский)
+docs/             установка, использование, разработка (английский; *_ru.md — русский);
+                  board/ — эталонные снимки с платы (устройства-деревья, config ядра, тексты даташита, дампы BL2/FIP)
 output/           (создаётся при сборке) BL2, FIP, BL33, образы SD, логи
 ```
 
