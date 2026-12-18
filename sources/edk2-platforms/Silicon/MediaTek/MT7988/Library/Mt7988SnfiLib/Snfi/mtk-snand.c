@@ -41,6 +41,7 @@
 #define NFI_INTR_STA			0x014
 #define NFI_IRQ_INTR_EN			BIT(31)
 #define NFI_IRQ_CUS_READ		BIT(8)
+#define NFI_IRQ_AHB_DONE		BIT(6)
 #define NFI_IRQ_CUS_PG			BIT(7)
 
 #define NFI_CMD				0x020
@@ -773,7 +774,7 @@ static int mtk_snand_read_cache(struct mtk_snand *snf, uint32_t page, bool raw)
 {
 	uint32_t coladdr, rwbytes, mode, len, val, fifo_mask;
 	uintptr_t dma_addr;
-	bool dma_unmapped = false;
+	bool dma_unmapped = false, ahb_done_before;
 	int ret;
 
 	/* Column address with plane bit */
@@ -781,6 +782,7 @@ static int mtk_snand_read_cache(struct mtk_snand *snf, uint32_t page, bool raw)
 
 	mtk_snand_mac_reset(snf);
 	mtk_nfi_reset(snf);
+	ahb_done_before = nfi_read32(snf, NFI_INTR_STA) & NFI_IRQ_AHB_DONE;
 
 	/* Command and dummy cycles */
 	nfi_write32(snf, SNF_RD_CTL2,
@@ -821,8 +823,9 @@ static int mtk_snand_read_cache(struct mtk_snand *snf, uint32_t page, bool raw)
 	if (!raw)
 		mtk_snand_ecc_decoder_start(snf);
 
-	/* Prepare for custom read interrupt */
-	nfi_write32(snf, NFI_INTR_EN, NFI_IRQ_INTR_EN | NFI_IRQ_CUS_READ);
+	/* Prepare for the custom read and the DMA done interrupts */
+	nfi_write32(snf, NFI_INTR_EN,
+		    NFI_IRQ_INTR_EN | NFI_IRQ_CUS_READ | NFI_IRQ_AHB_DONE);
 	irq_completion_init(snf->pdev);
 
 	/* Trigger NFI into custom mode */
@@ -862,28 +865,36 @@ static int mtk_snand_read_cache(struct mtk_snand *snf, uint32_t page, bool raw)
 	}
 
 	/*
-	 * The page is on the bus, but the last sector may still be on its
-	 * way from the ECC decoder through the FIFOs to the memory: on the
-	 * MT7988 the CPU read the old content of the buffer with both
-	 * checks above passed. The program path waits for the sector
-	 * counter, mtk_nfi_reset() for the FIFOs; do both here, plus a
-	 * pause for whatever is still on its way to the memory. None of
-	 * this is fatal: the indicators were only verified for writes.
+	 * The checks above only tell that the page arrived from the flash.
+	 * The last sector may still be on its way from the ECC decoder
+	 * through the FIFOs and the DMA to the memory: on the MT7988 the
+	 * CPU read the old content of the buffer at this point. The raw NAND
+	 * driver of the same NFI (Linux mtk_nand.c) waits for the AHB done
+	 * interrupt of the DMA; the program path below waits for the sector
+	 * counter. Do both, plus the FIFOs and a short pause for whatever is
+	 * still on its way to the memory. None of this is fatal.
 	 */
-	fifo_mask = ((snf->nfi_soc->fifo_size - 1) << FIFO_RD_REMAIN_S) |
-		    ((snf->nfi_soc->fifo_size - 1) << FIFO_WR_REMAIN_S);
-	ret = read32_poll_timeout(snf->nfi_base + NFI_ADDRCNTR, val,
-				  NFI_SEC_CNTR(val) >= snf->ecc_steps,
-				  0, SNFI_SETTLE_TIMEOUT);
-	if (!ret)
-		ret = read16_poll_timeout(snf->nfi_base + NFI_FIFOSTA, val,
-					  !(val & fifo_mask), 0,
-					  SNFI_SETTLE_TIMEOUT);
+	ret = read32_poll_timeout(snf->nfi_base + NFI_INTR_STA, val,
+				  val & NFI_IRQ_AHB_DONE, 0,
+				  SNFI_SETTLE_TIMEOUT);
+	if (!ret) {
+		fifo_mask = ((snf->nfi_soc->fifo_size - 1) << FIFO_RD_REMAIN_S) |
+			    ((snf->nfi_soc->fifo_size - 1) << FIFO_WR_REMAIN_S);
+		ret = read32_poll_timeout(snf->nfi_base + NFI_ADDRCNTR, val,
+					  NFI_SEC_CNTR(val) >= snf->ecc_steps,
+					  0, SNFI_SETTLE_TIMEOUT);
+		if (!ret)
+			ret = read16_poll_timeout(snf->nfi_base + NFI_FIFOSTA,
+						  val, !(val & fifo_mask), 0,
+						  SNFI_SETTLE_TIMEOUT);
+	}
 
-	if (ret && !read_settle_reported) {
+	if ((ret || ahb_done_before) && !read_settle_reported) {
 		read_settle_reported = true;
 		snand_log_nfi(snf->pdev,
-			      "NFI did not settle after a read (ADDRCNTR 0x%x, FIFOSTA 0x%x)\n",
+			      "NFI did not settle after a read%s (INTR_STA 0x%x, ADDRCNTR 0x%x, FIFOSTA 0x%x)\n",
+			      ahb_done_before ? ", AHB done was set before the transfer" : "",
+			      nfi_read32(snf, NFI_INTR_STA),
 			      nfi_read32(snf, NFI_ADDRCNTR),
 			      readw(snf->nfi_base + NFI_FIFOSTA));
 	}
