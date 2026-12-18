@@ -11,13 +11,17 @@ and scripts; the TF-A and EDK2 sources are downloaded at fixed commits.
 ```
 configs/<comp>-source.conf   REPO, BRANCH, COMMIT — what to download
 scripts/fetch.sh             fetches exactly COMMIT (git init + fetch --depth 1 <sha>)
-sources/atf, sources/edk2    working trees (not in the project's git, re-created by fetch)
+sources/atf, sources/edk2-core working trees (not in the project's git, re-created by fetch)
 sources/edk2-platforms       our platform (in the project's git; the only thing under sources/ that must not be deleted)
 patches/<comp>/series        the patch list, applied with patch -p1 from the tree root
 scripts/build-atf.sh         TF-A: make PLAT=mt7988 BOOT_DEVICE=sdmmc DRAM_USE_DDR4=1 ... → BL2 + FIP
 scripts/build-edk2.sh        EDK2: BaseTools + build -p Platform/BananaPi/BPI-R4/BPI_R4.dsc → BL33_AP_UEFI.Fv
 scripts/create-sd-image.sh   GPT image with bl2/fip (the OS partitions are made by the installer)
 ```
+
+The core tree is called `edk2-core`, not `edk2`: EDK2 matches paths against WORKSPACE by a plain
+string prefix, so a sibling `edk2-platforms` would be taken for a directory inside `edk2`. The build
+refuses such prefixes (`scripts/build-edk2.sh`).
 
 Compilation runs in a Docker container (`Dockerfile`: Debian trixie, `gcc-aarch64-linux-gnu`,
 device-tree-compiler, u-boot-tools (mkimage), parted/gdisk, …) so that the result does not

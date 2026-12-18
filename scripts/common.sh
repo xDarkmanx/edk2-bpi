@@ -17,7 +17,11 @@ export SCRIPTS_DIR="${PROJECT_DIR}/scripts"
 export SOURCES_DIR="${PROJECT_DIR}/sources"
 export PATCHES_DIR="${PROJECT_DIR}/patches"
 export ATF_SRC_DIR="${SOURCES_DIR}/atf"
-export EDK2_SRC_DIR="${SOURCES_DIR}/edk2"
+# Not "edk2": EDK2 decides whether a path lies inside WORKSPACE by a plain
+# string prefix (build.py: normpath(p).find(WORKSPACE) == 0), so a sibling
+# directory "edk2-platforms" would be taken for "inside edk2" and its path
+# would be cut short. No WORKSPACE/PACKAGES_PATH entry may be a prefix of another.
+export EDK2_SRC_DIR="${SOURCES_DIR}/edk2-core"
 # The EDK2 platform is part of the project (tracked in git under sources/),
 # it is never cloned
 export EDK2_PLATFORM_DIR="${SOURCES_DIR}/edk2-platforms"
@@ -65,7 +69,9 @@ load_source_config() {
     REPO="${!v_repo}"
     BRANCH="${!v_branch}"
     COMMIT="${!v_commit}"
-    DEST="${SOURCES_DIR}/${comp}"
+    # Optional <COMP>_DIR in the config names the directory instead of <comp>
+    local v_dir="${upper}_DIR"
+    DEST="${SOURCES_DIR}/${!v_dir:-$comp}"
     [ -n "${REPO}" ] && [ -n "${COMMIT}" ] || log_error "${conf} must define ${upper}_REPO and ${upper}_COMMIT"
 }
 

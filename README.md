@@ -120,7 +120,7 @@ sources/
     Silicon/MediaTek/MT7988/    drivers (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe), SoC libraries
     Silicon/MediaTek/           shared libraries (PlatformBootManagerLib, PlatformHookLib), FDF rules
     Platform/BananaPi/BPI-R4/   board DSC/FDF, HII (ID EEPROM), DeviceTree/ (DTS from the Linux kernel)
-  atf/, edk2/      TF-A and EDK2 trees (created by make fetch-all, re-created at will)
+  atf/, edk2-core/ TF-A and EDK2 trees (created by make fetch-all, re-created at will)
 docs/             installation, usage, development (Russian: *_ru.md);
                   board/ — reference captures from the board (device trees, kernel config, datasheet texts, BL2/FIP dumps)
 output/           (created by the build) BL2, FIP, BL33, SD images, logs

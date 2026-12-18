@@ -117,7 +117,7 @@ sources/
     Silicon/MediaTek/MT7988/    драйверы (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe), библиотеки SoC
     Silicon/MediaTek/           общие библиотеки (PlatformBootManagerLib, PlatformHookLib), FDF-правила
     Platform/BananaPi/BPI-R4/   DSC/FDF платы, HII (ID EEPROM), DeviceTree/ (DTS из ядра Linux)
-  atf/, edk2/      деревья TF-A и EDK2 (создаются make fetch-all, пересоздаются)
+  atf/, edk2-core/ деревья TF-A и EDK2 (создаются make fetch-all, пересоздаются)
 infra/            APT-сервер (aptly + гейтвей + панель) и будущий HTTP Boot — см. infra/README_ru.md
 docs/             установка, использование, разработка (английский; *_ru.md — русский);
                   board/ — эталонные снимки с платы (устройства-деревья, config ядра, тексты даташита, дампы BL2/FIP)

@@ -11,13 +11,17 @@
 ```
 configs/<comp>-source.conf   REPO, BRANCH, COMMIT — что скачивать
 scripts/fetch.sh             скачивает ровно COMMIT (git init + fetch --depth 1 <sha>)
-sources/atf, sources/edk2    рабочие деревья (не в git проекта, пересоздаются fetch)
+sources/atf, sources/edk2-core рабочие деревья (не в git проекта, пересоздаются fetch)
 sources/edk2-platforms       наша платформа (в git проекта; единственное в sources/, что нельзя удалять)
 patches/<comp>/series        список патчей, применяются patch -p1 из корня дерева
 scripts/build-atf.sh         TF-A: make PLAT=mt7988 BOOT_DEVICE=sdmmc DRAM_USE_DDR4=1 ... → BL2 + FIP
 scripts/build-edk2.sh        EDK2: BaseTools + build -p Platform/BananaPi/BPI-R4/BPI_R4.dsc → BL33_AP_UEFI.Fv
 scripts/create-sd-image.sh   GPT-образ с bl2/fip (разделы под ОС делает установщик)
 ```
+
+Дерево ядра называется `edk2-core`, а не `edk2`: EDK2 сверяет пути с WORKSPACE по строковому префиксу,
+и соседний `edk2-platforms` был бы принят за каталог внутри `edk2`. Сборка отказывается работать при таких
+префиксах (`scripts/build-edk2.sh`).
 
 Компиляция — в Docker-контейнере (`Dockerfile`: Debian trixie, `gcc-aarch64-linux-gnu`,
 device-tree-compiler, u-boot-tools (mkimage), parted/gdisk и т. д.),

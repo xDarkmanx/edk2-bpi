@@ -33,6 +33,18 @@ cd "${EDK2_SRC_DIR}"
 export GCC_AARCH64_PREFIX="aarch64-linux-gnu-"
 export CLANG38_AARCH64_PREFIX="aarch64-linux-gnu-"
 export PACKAGES_PATH="${EDK2_PLATFORM_DIR}:${EDK2_SRC_DIR}"
+
+# EDK2 matches paths against WORKSPACE and PACKAGES_PATH by plain string prefix
+# (mws.getWs/relpath, build.py NormFile). A directory whose name starts with the
+# name of another one ("edk2" and "edk2-platforms") is mistaken for a subdirectory
+# of it and the build fails with "File/directory not found in workspace".
+for a in "${EDK2_SRC_DIR}" ${PACKAGES_PATH//:/ }; do
+    for b in "${EDK2_SRC_DIR}" ${PACKAGES_PATH//:/ }; do
+        if [ "${a}" != "${b}" ] && [[ "${b}/" == "${a}/"* ]]; then
+            log_error "path prefix collision: ${b} starts with ${a}; EDK2 would look for it inside ${a}. Rename the directory"
+        fi
+    done
+done
 export WORKSPACE="${EDK2_SRC_DIR}"
 
 log_info "Building EDK2 for the BPI-R4..."

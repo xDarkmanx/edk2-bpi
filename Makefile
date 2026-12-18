@@ -166,13 +166,13 @@ check-structure:
 		else printf '%b\n' "$(RED)FAIL$(NC) $$file - missing"; ok=0; fi; \
 	done; \
 	echo ""; \
-	for src in sources/atf sources/edk2; do \
+	for src in sources/atf sources/edk2-core; do \
 		if [ -d "$$src/.git" ]; then printf '%b\n' "$(GREEN)ok$(NC)   $$src fetched"; \
 		else printf '%b\n' "$(YELLOW)WARN$(NC) $$src not fetched - make fetch-all"; fi; \
 	done; \
 	[ $$ok -eq 1 ]
 
-# Static check of the platform without a build (needs sources/edk2)
+# Static check of the platform without a build (needs sources/edk2-core)
 preflight:
 	@python3 tools/preflight.py
 

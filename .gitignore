@@ -26,3 +26,6 @@ __pycache__/
 # keys, gateway database; .env carries the site address and ACME email
 /infra/data/
 /infra/.env
+
+# EDK2 build output that landed in the project root (WORKSPACE misdirected)
+/Build/
