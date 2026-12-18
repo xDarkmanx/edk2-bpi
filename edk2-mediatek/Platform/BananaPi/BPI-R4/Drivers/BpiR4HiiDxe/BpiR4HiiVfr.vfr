@@ -1,0 +1,156 @@
+/** @file
+  Formset "ID EEPROM": the identity of the board as kept in its ID EEPROM.
+
+  Six fields and the base MAC address are string questions over one buffer
+  storage: the driver answers ExtractConfig from the EEPROM and writes
+  RouteConfig back to it when the browser saves the form. Platform name and
+  the number of MAC addresses are display only: the first is a fixed value
+  the driver always writes, the second stays as the EEPROM has it.
+
+  Copyright (c) 2026, Netrix Team
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+//
+// <Uefi.h> is not for VFR: it pulls ProcessorBind.h with _Static_assert,
+// which VfrCompile cannot parse. The VFR flavour of the UEFI types is
+// <Uefi/UefiMultiPhase.h> (as in MdeModulePkg/Universal/DriverSampleDxe).
+//
+#include <Uefi/UefiMultiPhase.h>
+#include "BpiR4Hii.h"
+
+formset
+  guid      = BPI_R4_FORM_SET_GUID,
+  title     = STRING_TOKEN(STR_BPI_R4_FORM_SET_TITLE),
+  help      = STRING_TOKEN(STR_BPI_R4_FORM_SET_HELP),
+  //
+  // UiApp puts on its Front Page every formset of the category
+  // gEfiIfrFrontPageGuid (UiListThirdPartyDrivers in FrontPageCustomizedUi.c):
+  // the item is titled with the formset title, selected it opens this form.
+  // The GUID name resolves because the INF lists it in [Guids]: the build
+  // turns those into macros of <BASE_NAME>StrDefs.h.
+  //
+  classguid = gEfiIfrFrontPageGuid,
+  class     = NON_DEVICE,             // VfrCompile keyword (EFI_NON_DEVICE_CLASS is not accepted)
+  subclass  = 0,
+
+  //
+  // What the browser edits: the driver answers from the EEPROM and writes
+  // the saved result back to it.
+  //
+  varstore BPI_R4_ID_DATA,
+    varid = BPI_R4_VARSTORE_ID,
+    name  = BpiR4IdData,
+    guid  = BPI_R4_FORM_SET_GUID;
+
+  form formid = BPI_R4_FORM_ID_BOARD,
+    title = STRING_TOKEN(STR_BPI_R4_FORM_TITLE);
+
+    //
+    // Hidden statement: on entering a form the browser sends
+    // EFI_BROWSER_ACTION_FORM_OPEN to every statement with the callback flag,
+    // so the driver refills the display only lines each time.
+    //
+    suppressif TRUE;
+      text
+        help  = STRING_TOKEN(STR_BPI_R4_FORM_SET_HELP),
+        text  = STRING_TOKEN(STR_BPI_R4_FORM_SET_HELP),
+        flags = INTERACTIVE,
+        key   = BPI_R4_KEY_FORM_OPEN;
+    endif;
+
+    subtitle text = STRING_TOKEN(STR_BPI_R4_IDENTITY_SUBTITLE);
+
+    string  varid     = BpiR4IdData.ProductName,
+            questionid = BPI_R4_KEY_PRODUCT_NAME,
+            prompt    = STRING_TOKEN(STR_BPI_R4_PRODUCT_NAME_PROMPT),
+            help      = STRING_TOKEN(STR_BPI_R4_PRODUCT_NAME_HELP),
+            flags     = INTERACTIVE,
+            minsize   = 0,
+            maxsize   = BPI_R4_FIELD_CHARS,
+    endstring;
+
+    string  varid     = BpiR4IdData.PartNumber,
+            questionid = BPI_R4_KEY_PART_NUMBER,
+            prompt    = STRING_TOKEN(STR_BPI_R4_PART_NUMBER_PROMPT),
+            help      = STRING_TOKEN(STR_BPI_R4_PART_NUMBER_HELP),
+            flags     = INTERACTIVE,
+            minsize   = 0,
+            maxsize   = BPI_R4_PART_CHARS,
+    endstring;
+
+    text
+      help = STRING_TOKEN(STR_BPI_R4_PLATFORM_NAME_HELP),
+      text = STRING_TOKEN(STR_BPI_R4_PLATFORM_NAME_PROMPT),
+      text = STRING_TOKEN(STR_BPI_R4_PLATFORM_NAME_VALUE);
+
+    string  varid     = BpiR4IdData.SerialNumber,
+            questionid = BPI_R4_KEY_SERIAL_NUMBER,
+            prompt    = STRING_TOKEN(STR_BPI_R4_SERIAL_PROMPT),
+            help      = STRING_TOKEN(STR_BPI_R4_SERIAL_HELP),
+            flags     = INTERACTIVE,
+            minsize   = 0,
+            maxsize   = BPI_R4_FIELD_CHARS,
+    endstring;
+
+    string  varid     = BpiR4IdData.Manufacturer,
+            questionid = BPI_R4_KEY_MANUFACTURER,
+            prompt    = STRING_TOKEN(STR_BPI_R4_MANUFACTURER_PROMPT),
+            help      = STRING_TOKEN(STR_BPI_R4_MANUFACTURER_HELP),
+            flags     = INTERACTIVE,
+            minsize   = 0,
+            maxsize   = BPI_R4_PART_CHARS,
+    endstring;
+
+    string  varid     = BpiR4IdData.Vendor,
+            questionid = BPI_R4_KEY_VENDOR,
+            prompt    = STRING_TOKEN(STR_BPI_R4_VENDOR_PROMPT),
+            help      = STRING_TOKEN(STR_BPI_R4_VENDOR_HELP),
+            flags     = INTERACTIVE,
+            minsize   = 0,
+            maxsize   = BPI_R4_VENDOR_CHARS,
+    endstring;
+
+    string  varid     = BpiR4IdData.CountryCode,
+            questionid = BPI_R4_KEY_COUNTRY_CODE,
+            prompt    = STRING_TOKEN(STR_BPI_R4_COUNTRY_CODE_PROMPT),
+            help      = STRING_TOKEN(STR_BPI_R4_COUNTRY_CODE_HELP),
+            flags     = INTERACTIVE,
+            minsize   = 0,
+            maxsize   = BPI_R4_COUNTRY_CHARS,
+    endstring;
+
+    //
+    // A gap between the two groups.
+    //
+    subtitle text = STRING_TOKEN(STR_BPI_R4_EMPTY);
+
+    subtitle text = STRING_TOKEN(STR_BPI_R4_MAC_SUBTITLE);
+
+    //
+    // The driver turns what was typed into "XX:XX:XX:XX:XX:XX"; when it
+    // cannot, it puts a one character string here so that the rule fires:
+    // the browser shows the hint and keeps the old value.
+    //
+    string  varid     = BpiR4IdData.BaseMac,
+            questionid = BPI_R4_KEY_BASE_MAC,
+            prompt    = STRING_TOKEN(STR_BPI_R4_BASE_MAC_PROMPT),
+            help      = STRING_TOKEN(STR_BPI_R4_BASE_MAC_HELP),
+            flags     = INTERACTIVE,
+            minsize   = 0,
+            maxsize   = BPI_R4_MAC_CHARS,
+      inconsistentif prompt = STRING_TOKEN(STR_BPI_R4_MAC_FORMAT_ERROR),
+        (length(pushthis) != 0) AND (length(pushthis) != BPI_R4_MAC_CHARS)
+      endif;
+    endstring;
+
+    text
+      help = STRING_TOKEN(STR_BPI_R4_MAC_COUNT_HELP),
+      text = STRING_TOKEN(STR_BPI_R4_MAC_COUNT_PROMPT),
+      text = STRING_TOKEN(STR_BPI_R4_MAC_COUNT_VALUE);
+
+  endform;
+
+endformset;

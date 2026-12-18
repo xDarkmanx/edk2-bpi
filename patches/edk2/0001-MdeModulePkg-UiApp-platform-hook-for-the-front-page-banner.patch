@@ -1,0 +1,170 @@
+MdeModulePkg/UiApp: platform hook for the front page banner
+
+UiApp fills the five banner lines of its front page from SMBIOS in a fixed
+layout: product name on line 1, CPU model and speed on line 2, firmware
+version and memory size on line 3. Lines 4 and 5 are empty unless the
+platform patches UiApp, which is not an option for a platform that lives
+outside the tree (edk2-mediatek for the Banana Pi BPI-R4).
+
+Add the library class FrontPageCustomizeLib with a NULL instance and call
+it from UiCustomizeFrontPageBanner() for every banner slot after the default
+handling. A platform maps the class to its own library and rearranges the
+lines (for BPI-R4: product, vendor, CPU, firmware on the left; speed and
+memory on the right). The NULL instance keeps the upstream behaviour.
+
+Signed-off-by: Semenets V. Pavel <p.semenets@gmail.com>
+
+diff --git a/edk2/MdeModulePkg/Application/UiApp/FrontPageCustomizedUi.c b/edk2/MdeModulePkg/Application/UiApp/FrontPageCustomizedUi.c
+index f2458ec5a0..f3f21cd0c8 100644
+--- a/MdeModulePkg/Application/UiApp/FrontPageCustomizedUi.c
++++ b/MdeModulePkg/Application/UiApp/FrontPageCustomizedUi.c
+@@ -10,6 +10,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ #include <Protocol/HiiConfigAccess.h>
+ #include <Library/BaseLib.h>
+ #include <Library/MemoryAllocationLib.h>
++#include <Library/FrontPageCustomizeLib.h>
+ #include "FrontPage.h"
+ #include "FrontPageCustomizedUiSupport.h"
+ 
+@@ -137,5 +138,10 @@ UiCustomizeFrontPageBanner (
+     }
+   }
+ 
++  //
++  // Let the platform rearrange the banner.
++  //
++  FrontPageCustomizeBanner (LineIndex, LeftOrRight, BannerStr);
++
+   return;
+ }
+diff --git a/edk2/MdeModulePkg/Application/UiApp/UiApp.inf b/edk2/MdeModulePkg/Application/UiApp/UiApp.inf
+index 3b9e048851..069abc882a 100644
+--- a/MdeModulePkg/Application/UiApp/UiApp.inf
++++ b/MdeModulePkg/Application/UiApp/UiApp.inf
+@@ -54,6 +54,7 @@
+   PcdLib
+   UefiHiiServicesLib
+   UefiBootManagerLib
++  FrontPageCustomizeLib
+ 
+ [Guids]
+   gEfiIfrTianoGuid                              ## CONSUMES ## GUID (Extended IFR Guid Opcode)
+diff --git a/edk2/MdeModulePkg/Include/Library/FrontPageCustomizeLib.h b/edk2/MdeModulePkg/Include/Library/FrontPageCustomizeLib.h
+new file mode 100644
+index 0000000000..510a21bdc3
+--- /dev/null
++++ b/MdeModulePkg/Include/Library/FrontPageCustomizeLib.h
+@@ -0,0 +1,38 @@
++/** @file
++  Platform customization of the boot manager front page banner.
++
++  UiApp fills the five banner lines of its front page from SMBIOS (product
++  name, CPU, firmware version, memory) and then calls FrontPageCustomizeBanner()
++  for every slot, so a platform can rearrange or replace the lines.
++
++  Copyright (c) 2026, Netrix Team
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++
++**/
++
++#ifndef FRONT_PAGE_CUSTOMIZE_LIB_H_
++#define FRONT_PAGE_CUSTOMIZE_LIB_H_
++
++#include <Uefi.h>
++
++/**
++  Customize one slot of the front page banner. Called for lines 1..5, left
++  and right.
++
++  @param[in]      LineIndex    line number, 1..5
++  @param[in]      LeftOrRight  TRUE for the left column, FALSE for the right one
++  @param[in,out]  BannerStr    the string UiApp is about to display. It is a
++                               pool allocation that UiApp frees after use; to
++                               change the text free it and return another pool
++                               allocation.
++
++**/
++VOID
++FrontPageCustomizeBanner (
++  IN     UINTN       LineIndex,
++  IN     BOOLEAN     LeftOrRight,
++  IN OUT EFI_STRING  *BannerStr
++  );
++
++#endif // FRONT_PAGE_CUSTOMIZE_LIB_H_
+diff --git a/edk2/MdeModulePkg/Library/FrontPageCustomizeLibNull/FrontPageCustomizeLibNull.c b/edk2/MdeModulePkg/Library/FrontPageCustomizeLibNull/FrontPageCustomizeLibNull.c
+new file mode 100644
+index 0000000000..92ae61e3f6
+--- /dev/null
++++ b/MdeModulePkg/Library/FrontPageCustomizeLibNull/FrontPageCustomizeLibNull.c
+@@ -0,0 +1,24 @@
++/** @file
++  Null instance of FrontPageCustomizeLib.
++
++  Copyright (c) 2026, Netrix Team
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++
++**/
++
++#include <Uefi.h>
++#include <Library/FrontPageCustomizeLib.h>
++
++/**
++  Keep the banner as UiApp built it.
++**/
++VOID
++FrontPageCustomizeBanner (
++  IN     UINTN       LineIndex,
++  IN     BOOLEAN     LeftOrRight,
++  IN OUT EFI_STRING  *BannerStr
++  )
++{
++  return;
++}
+diff --git a/edk2/MdeModulePkg/Library/FrontPageCustomizeLibNull/FrontPageCustomizeLibNull.inf b/edk2/MdeModulePkg/Library/FrontPageCustomizeLibNull/FrontPageCustomizeLibNull.inf
+new file mode 100644
+index 0000000000..1a20d7ed5f
+--- /dev/null
++++ b/MdeModulePkg/Library/FrontPageCustomizeLibNull/FrontPageCustomizeLibNull.inf
+@@ -0,0 +1,25 @@
++## @file
++#
++#  Null instance of FrontPageCustomizeLib: the front page banner stays as
++#  UiApp builds it.
++#
++#  Copyright (c) 2026, Netrix Team
++#
++#  SPDX-License-Identifier: BSD-2-Clause-Patent
++#
++##
++
++[Defines]
++  INF_VERSION                    = 0x0001001A
++  BASE_NAME                      = FrontPageCustomizeLibNull
++  FILE_GUID                      = 25A7D708-D56D-4907-A79F-A12BCB7A5412
++  MODULE_TYPE                    = BASE
++  VERSION_STRING                 = 0.1
++  LIBRARY_CLASS                  = FrontPageCustomizeLib|DXE_DRIVER UEFI_APPLICATION
++
++[Sources]
++  FrontPageCustomizeLibNull.c
++
++[Packages]
++  MdePkg/MdePkg.dec
++
+diff --git a/edk2/MdeModulePkg/MdeModulePkg.dec b/edk2/MdeModulePkg/MdeModulePkg.dec
+index f6b1a73d70..f8af4e9af5 100644
+--- a/MdeModulePkg/MdeModulePkg.dec
++++ b/MdeModulePkg/MdeModulePkg.dec
+@@ -35,6 +35,9 @@
+   ##  @libraryclass  Provides GPT partition table parsing and validation routines.
+   GptLib|Include/Library/GptLib.h
+ 
++  ##  @libraryclass  Platform customization of the boot manager front page banner.
++  FrontPageCustomizeLib|Include/Library/FrontPageCustomizeLib.h
++
+   ##  @libraryclass  Defines a set of methods to reset whole system.
+   ResetSystemLib|Include/Library/ResetSystemLib.h
+ 

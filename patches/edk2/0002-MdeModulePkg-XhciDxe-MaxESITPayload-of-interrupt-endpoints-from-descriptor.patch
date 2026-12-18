@@ -1,0 +1,33 @@
+MdeModulePkg/XhciDxe: take Max ESIT Payload of interrupt endpoints from the descriptor
+
+XhcInitializeEndpointContext() programmes the Max ESIT Payload field of a
+high/super-speed interrupt endpoint with the constant 2. Linux uses the
+maximum packet size of the endpoint instead (EP_MAX_ESIT_PAYLOAD_LO of
+max_esit_payload), which is what the xHCI specification asks for and what
+the MediaTek scheduler expects; for a hub with wMaxPacketSize 1 the constant
+also exceeds the legal range.
+
+Signed-off-by: Semenets V. Pavel <p.semenets@gmail.com>
+
+diff --git a/edk2/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c b/edk2/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c
+index e8cb7ed..9b7de2f 100644
+--- a/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c
++++ b/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c
+@@ -3079,7 +3079,7 @@ XhcInitializeEndpointContext (
+ 
+         if ((DeviceSpeed == EFI_USB_SPEED_HIGH) || (DeviceSpeed == EFI_USB_SPEED_SUPER)) {
+           InputContext->EP[Dci-1].AverageTRBLength = 0x1000;
+-          InputContext->EP[Dci-1].MaxESITPayload   = 0x0002;
++          InputContext->EP[Dci-1].MaxESITPayload   = EpDesc->MaxPacketSize;
+           InputContext->EP[Dci-1].MaxBurstSize     = 0x0;
+           InputContext->EP[Dci-1].CErr             = 3;
+         }
+@@ -3255,7 +3255,7 @@ XhcInitializeEndpointContext64 (
+ 
+         if ((DeviceSpeed == EFI_USB_SPEED_HIGH) || (DeviceSpeed == EFI_USB_SPEED_SUPER)) {
+           InputContext->EP[Dci-1].AverageTRBLength = 0x1000;
+-          InputContext->EP[Dci-1].MaxESITPayload   = 0x0002;
++          InputContext->EP[Dci-1].MaxESITPayload   = EpDesc->MaxPacketSize;
+           InputContext->EP[Dci-1].MaxBurstSize     = 0x0;
+           InputContext->EP[Dci-1].CErr             = 3;
+         }

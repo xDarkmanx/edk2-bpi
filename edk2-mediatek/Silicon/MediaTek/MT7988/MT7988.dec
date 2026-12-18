@@ -1,0 +1,56 @@
+## @file
+#
+#  MediaTek MT7988A package: memory map header and SoC PCDs.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  DEC_SPECIFICATION              = 0x00010005
+  PACKAGE_NAME                   = Mt7988Pkg
+  PACKAGE_GUID                   = 1B6E3A48-5C2D-4E97-B3F1-7A8D9C0E2F65
+  PACKAGE_VERSION                = 0.1
+
+[Includes]
+  Include
+
+[Guids]
+  gMT7988TokenSpaceGuid = { 0x2f8c4e6a, 0x7b1d, 0x4c93, { 0xa5, 0xe2, 0x8d, 0x0b, 0x3f, 0x6c, 0x1a, 0x97 } }
+
+[PcdsFixedAtBuild]
+  #
+  # SD/MMC controller (MSDC0). A single controller whose pads are muxed to
+  # either eMMC or SD; on BPI-R4 it is the SD slot.
+  #
+  # The "top" block holds the pad delay controls. TF-A still uses the MT7986
+  # address (0x11C20000) here; the working kernel on this board uses 0x11D60000.
+  #
+  gMT7988TokenSpaceGuid.PcdMsdcBaseAddress|0x11230000|UINT64|0x00000001
+  gMT7988TokenSpaceGuid.PcdMsdcTopBaseAddress|0x11D60000|UINT64|0x00000002
+  #
+  # Controller source clock. BL2 assumes 384 MHz; the kernel names the clock
+  # "MSDC400". The difference is irrelevant for the 25 MHz default speed bus.
+  #
+  gMT7988TokenSpaceGuid.PcdMsdcSourceClockHz|384000000|UINT32|0x00000003
+  #
+  # USB host (ssusb1): the xHCI ("mac"), its IP port control block ("ippc")
+  # and the two T-PHY ports that feed it. Sizes are in Mt7988UsbDxe.h.
+  #
+  gMT7988TokenSpaceGuid.PcdUsbXhciBaseAddress|0x11200000|UINT64|0x00000004
+  gMT7988TokenSpaceGuid.PcdUsbIppcBaseAddress|0x11203E00|UINT64|0x00000005
+  gMT7988TokenSpaceGuid.PcdUsbTPhyU2PortBase|0x11C50000|UINT64|0x00000006
+  gMT7988TokenSpaceGuid.PcdUsbTPhyU3PortBase|0x11C50700|UINT64|0x00000007
+  #
+  # Device tree published for the OS loader (FdtPlatformDxe): the name of the
+  # board DTB, which also names the override and overlay directories on the
+  # boot medium, and the GUID of the RAW file it is stored as in the firmware
+  # volume. Both are set by the board DSC.
+  #
+  gMT7988TokenSpaceGuid.PcdDeviceTreeName|"Unknown"|VOID*|0x00000008
+  # (a GUID in a VOID* PCD is written as its 16 memory bytes: Data1..3
+  # little-endian, then Data4; BaseTools does not parse the C initialiser form)
+  #
+  gMT7988TokenSpaceGuid.PcdDeviceTreeFileGuid|{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}|VOID*|0x00000009

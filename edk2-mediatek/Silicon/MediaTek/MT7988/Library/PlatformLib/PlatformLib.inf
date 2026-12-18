@@ -1,0 +1,46 @@
+## @file
+#
+#  ArmPlatformLib for MediaTek MT7988A (SEC / PEI-less start).
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = PlatformLib
+  FILE_GUID                      = 8D2A6F1C-4B7E-4A93-9C51-3E0F6B2A7D14
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = ArmPlatformLib|SEC PEIM
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  ArmPkg/ArmPkg.dec
+  ArmPlatformPkg/ArmPlatformPkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+
+[LibraryClasses]
+  ArmLib
+  BaseLib
+  DebugLib
+  MemoryAllocationLib
+  PcdLib
+
+[Sources.common]
+  Mt7988.c
+  Mt7988Mem.c
+
+[Sources.AARCH64]
+  Mt7988Helper.S
+
+[FixedPcd]
+  gArmTokenSpaceGuid.PcdSystemMemoryBase
+  gArmTokenSpaceGuid.PcdSystemMemorySize
+
+[Ppis]
+  gArmMpCoreInfoPpiGuid

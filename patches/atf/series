@@ -1,0 +1,3 @@
+# ATF patches (применяются в порядке списка, patch -p1)
+
+1001-bl33-16mb-size-limit.patch

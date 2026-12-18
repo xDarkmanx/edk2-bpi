@@ -1,0 +1,28 @@
+## @file
+#
+#  Minimal GPIO / pin-mux access for the "pio" block of the MT7988A.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = Mt7988GpioLib
+  FILE_GUID                      = 179ADB2F-DE21-4E4F-9124-37A43DC63C97
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 0.1
+  LIBRARY_CLASS                  = Mt7988GpioLib
+
+[Sources]
+  Mt7988GpioLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+
+[LibraryClasses]
+  DebugLib
+  IoLib

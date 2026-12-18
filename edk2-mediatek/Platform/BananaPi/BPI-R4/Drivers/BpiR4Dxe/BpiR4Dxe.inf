@@ -1,0 +1,59 @@
+## @file
+#
+#  Banana Pi BPI-R4 platform driver.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = BpiR4Dxe
+  FILE_GUID                      = 6E2B8C41-9F57-4B3E-8A16-D5C7E9F0B2A4
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = BpiR4DxeEntryPoint
+
+[Sources]
+  BpiR4Dxe.c
+  BpiR4BoardId.c
+  BpiR4BoardId.h
+  BpiR4Smbios.c
+  BpiR4Smbios.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+  Platform/BananaPi/BPI-R4/BPI_R4.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  HobLib
+  MemoryAllocationLib
+  Mt7988GpioLib
+  Mt7988I2cLib
+  PcdLib
+  PrintLib
+  TimerLib
+  TlvEepromLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+
+[FixedPcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString
+
+[Protocols]
+  gEfiSmbiosProtocolGuid                         ## SOMETIMES_CONSUMES
+  gBpiR4BoardIdProtocolGuid                      ## PRODUCES
+
+[Guids]
+  gEfiEventReadyToBootGuid       ## SOMETIMES_CONSUMES   ## Event
+
+[Depex]
+  gEfiSmbiosProtocolGuid

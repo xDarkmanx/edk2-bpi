@@ -1,0 +1,4 @@
+0001-MdeModulePkg-UiApp-platform-hook-for-the-front-page-banner.patch
+0002-MdeModulePkg-XhciDxe-MaxESITPayload-of-interrupt-endpoints-from-descriptor.patch
+0003-MdeModulePkg-UsbBusDxe-power-on-SuperSpeed-hub-ports.patch
+0004-MdeModulePkg-XhciDxe-schedule-interrupt-endpoints-for-MediaTek-xHCI.patch

@@ -1,0 +1,120 @@
+## @file
+#
+#  Flash device image for MediaTek MT7988A: the BL33 firmware volume.
+#
+#  BootROM loads BL2, BL2 loads the FIP (BL31 + this image) from the "fip"
+#  partition and BL31 jumps to the start of this image in EL2:
+#
+#      PcdFdBaseAddress = BL33_BASE = 0x41E00000
+#
+#  The image is a single firmware volume: an uncompressed part with the
+#  PEI-less SEC followed by the LZMA-compressed DXE volume.
+#
+#  Copyright (c) 2026, Netrix Team
+#  Copyright (c) 2021-2022, Rockchip Limited. All rights reserved.
+#  Copyright (c) 2023-2024, Mario Bălănică <mariobalanica02@gmail.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+################################################################################
+
+[FD.BPI_R4]
+BaseAddress   = 0x41E00000|gArmTokenSpaceGuid.PcdFdBaseAddress  # BL33_BASE: where BL2 loads the image
+Size          = 0x00200000|gArmTokenSpaceGuid.PcdFdSize         # 2 MiB: about 0.6 MiB is used, and a smaller image loads faster from SD
+ErasePolarity = 1
+
+# This one is tricky, it must be: BlockSize * NumBlocks = Size
+BlockSize     = 0x00001000
+NumBlocks     = 0x200
+
+################################################################################
+#
+# Following are lists of FD Region layout which correspond to the locations of
+# different images within the flash device.
+#
+################################################################################
+
+0x00000000|0x00200000
+gArmTokenSpaceGuid.PcdFvBaseAddress|gArmTokenSpaceGuid.PcdFvSize
+FV = BL33_AP_UEFI
+
+################################################################################
+
+[FV.FvMain]
+BlockSize          = 0x40
+NumBlocks          = 0         # This FV gets compressed so make it just big enough
+FvAlignment        = 8         # FV alignment and FV attributes setting.
+ERASE_POLARITY     = 1
+MEMORY_MAPPED      = TRUE
+STICKY_WRITE       = TRUE
+LOCK_CAP           = TRUE
+LOCK_STATUS        = TRUE
+WRITE_DISABLED_CAP = TRUE
+WRITE_ENABLED_CAP  = TRUE
+WRITE_STATUS       = FALSE   # RAM-resident volume: nothing may write through the FVB protocol
+WRITE_LOCK_CAP     = TRUE
+WRITE_LOCK_STATUS  = TRUE
+READ_DISABLED_CAP  = TRUE
+READ_ENABLED_CAP   = TRUE
+READ_STATUS        = TRUE
+READ_LOCK_CAP      = TRUE
+READ_LOCK_STATUS   = TRUE
+
+  #
+  # Prioritized components, ignoring dependency expressions
+  #
+  APRIORI DXE {
+!include Silicon/MediaTek/FvMainAprioriDxe.fdf.inc
+  }
+
+  #
+  # Common components
+  #
+!include Silicon/MediaTek/FvMainModules.fdf.inc
+
+  #
+  # Platform specific components
+  #
+!include $(PLATFORM_MODULES)
+
+################################################################################
+
+#
+# BL33: BL2 loads this volume to 0x41E00000 and BL31 enters it at its base.
+# The first bytes of the volume are a branch to the SEC module.
+#
+[FV.BL33_AP_UEFI]
+FvAlignment        = 8
+ERASE_POLARITY     = 1
+MEMORY_MAPPED      = TRUE
+STICKY_WRITE       = TRUE
+LOCK_CAP           = TRUE
+LOCK_STATUS        = TRUE
+WRITE_DISABLED_CAP = TRUE
+WRITE_ENABLED_CAP  = TRUE
+WRITE_STATUS       = FALSE   # RAM-resident volume: nothing may write through the FVB protocol
+WRITE_LOCK_CAP     = TRUE
+WRITE_LOCK_STATUS  = TRUE
+READ_DISABLED_CAP  = TRUE
+READ_ENABLED_CAP   = TRUE
+READ_STATUS        = TRUE
+READ_LOCK_CAP      = TRUE
+READ_LOCK_STATUS   = TRUE
+
+  #
+  # PEI-less SEC
+  #
+!include Silicon/MediaTek/FvCompactModules.fdf.inc
+
+  #
+  # Compressed DXE volume
+  #
+  FILE FV_IMAGE = 9E21FD93-9C72-4c15-8C4B-E77F1DB2D792 {
+    SECTION GUIDED EE4E5898-3914-4259-9D6E-DC7BD79403CF PROCESSING_REQUIRED = TRUE {
+      SECTION FV_IMAGE = FvMain
+    }
+  }
+
+!include Silicon/MediaTek/FvRules.fdf.inc

@@ -1,0 +1,3 @@
+# Контекст docker build — только Dockerfile; всё остальное в образе не нужно
+*
+!Dockerfile

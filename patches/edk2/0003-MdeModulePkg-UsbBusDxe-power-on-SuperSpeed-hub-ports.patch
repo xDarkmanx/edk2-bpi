@@ -1,0 +1,35 @@
+MdeModulePkg/UsbBusDxe: power on the ports of SuperSpeed hubs too
+
+UsbHubInit() switches the port power on only for high/full-speed hubs; for
+a SuperSpeed hub it only sets the hub depth and the remote wake mask and
+relies on the ports being powered by default. A port that stays without
+power never reports a connection, so a device behind such a hub is never
+enumerated. Linux feeds every hub in hub_power_on(), do the same here:
+set PORT_POWER on all ports of a SuperSpeed hub and wait PwrOn2PwrGood.
+
+Signed-off-by: Semenets V. Pavel <p.semenets@gmail.com>
+
+diff --git a/edk2/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbHub.c b/edk2/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbHub.c
+index 550323059b..c2f020823f 100644
+--- a/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbHub.c
++++ b/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbHub.c
+@@ -632,6 +632,19 @@ UsbHubInit (
+     DEBUG ((DEBUG_INFO, "UsbHubInit: Set Hub Depth as 0x%x\n", Depth));
+     UsbHubCtrlSetHubDepth (HubIf->Device, Depth);
+ 
++    //
++    // A SuperSpeed hub may leave its ports unpowered after configuration,
++    // and a port without power never reports a connection: switch it on as
++    // hub_power_on() of Linux does for every hub.
++    //
++    for (Index = 0; Index < HubDesc->NumPorts; Index++) {
++      UsbHubCtrlSetPortFeature (HubIf->Device, Index, (EFI_USB_PORT_FEATURE)USB_HUB_PORT_POWER);
++    }
++
++    if (HubDesc->PwrOn2PwrGood > 0) {
++      gBS->Stall (HubDesc->PwrOn2PwrGood * USB_SET_PORT_POWER_STALL);
++    }
++
+     for (Index = 0; Index < HubDesc->NumPorts; Index++) {
+       UsbHubCtrlSetPortFeature (HubIf->Device, Index, USB_HUB_PORT_REMOTE_WAKE_MASK);
+     }

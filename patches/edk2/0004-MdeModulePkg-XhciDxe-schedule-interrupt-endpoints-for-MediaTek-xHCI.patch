@@ -1,0 +1,207 @@
+MdeModulePkg/XhciDxe: schedule interrupt endpoints for the MediaTek xHCI
+
+The periodic scheduler of the MediaTek xHCI takes its parameters from the
+reserved DWs of the endpoint context (DW5: packet count, CS count, burst
+mode; DW6: offset into the interval, repeat). The generic xHCI software
+leaves them zero, and Linux carries a software bandwidth scheduler
+(drivers/usb/host/xhci-mtk-sch.c) that fills them in for every interrupt
+and isochronous endpoint; even the simplest case needs a packet count of 1.
+
+With zeros the interrupt endpoint of a hub is never serviced properly: on
+the MT7988A the status change endpoint of a high-speed hub fails its first
+IN with a "Transaction Error" and halts, the one of a SuperSpeed hub never
+completes. Nothing behind a hub is enumerated and hotplug is never seen.
+
+Port the interrupt endpoint part of that scheduler: compute the packet
+count per service opportunity, pick the microframe of the interval with the
+least worst-case bandwidth and reserve it in a 64 microframe table per
+speed domain (high-speed and SuperSpeed are separate domains, as in Linux).
+Also mirror Linux in programming Average TRB Length with the ESIT payload.
+Isochronous endpoints are not supported by XhciDxe anyway, full/low-speed
+endpoints behind a transaction translator get the plain packet count only
+(the TT schedule is not ported).
+
+Signed-off-by: Semenets V. Pavel <p.semenets@gmail.com>
+
+diff --git a/edk2/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c b/edk2/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c
+index 9b7de2f..02f899b 100644
+--- a/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c
++++ b/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c
+@@ -2951,6 +2951,131 @@ CalculateInterval (
+   return Interval;
+ }
+ 
++//
++// MediaTek xHCI: the hardware scheduler of periodic endpoints takes its
++// parameters from the reserved DWs of the endpoint context (DW5 and DW6),
++// which the generic xHCI software leaves zero. Linux fills them in
++// xhci-mtk-sch.c; with zeros an interrupt endpoint is never serviced, the
++// status change endpoint of a hub never completes. Port of the part of that
++// scheduler which deals with interrupt endpoints. The bandwidth table is
++// kept per driver, the platform has a single controller.
++//
++#define MTK_SCH_MAX_ESIT  64    // microframes the scheduler looks at
++#define MTK_SCH_HS_BW     6144  // bytes per microframe, USB 2.0 table 5-5
++#define MTK_SCH_SS_BW     51000 // bytes per microframe, SuperSpeed
++
++// One bandwidth domain for high-speed traffic, one for SuperSpeed.
++STATIC UINT32  mMtkSchBusBw[2][MTK_SCH_MAX_ESIT];
++
++/**
++  Fill the reserved DWs of an interrupt endpoint context for the MediaTek
++  hardware scheduler and reserve the bandwidth of the endpoint.
++
++  @param[in]  DeviceSpeed    Speed of the device.
++  @param[in]  Interval       Interval field of the endpoint context.
++  @param[in]  MaxPacketSize  Maximum packet size of the endpoint.
++  @param[in]  MaxBurstSize   Maximum burst size of the endpoint.
++  @param[in]  Mult           Mult field of the endpoint context.
++  @param[in]  MaxEsitPayload Max ESIT payload field of the endpoint context.
++  @param[out] Schedule0      DW5 of the endpoint context.
++  @param[out] Schedule1      DW6 of the endpoint context.
++
++**/
++STATIC
++VOID
++XhcMtkScheduleInterruptEp (
++  IN  UINT8   DeviceSpeed,
++  IN  UINT8   Interval,
++  IN  UINT16  MaxPacketSize,
++  IN  UINT8   MaxBurstSize,
++  IN  UINT8   Mult,
++  IN  UINT16  MaxEsitPayload,
++  OUT UINT32  *Schedule0,
++  OUT UINT32  *Schedule1
++  )
++{
++  UINT32  Esit;
++  UINT32  NumEsit;
++  UINT32  Pkts;
++  UINT32  BurstMode;
++  UINT32  Boundary;
++  UINT32  Budget;
++  UINT32  Offset;
++  UINT32  Index;
++  UINT32  WorstBw;
++  UINT32  MinBw;
++  UINT32  MinOffset;
++  UINT32  Domain;
++
++  Pkts      = 1;
++  BurstMode = 0;
++  Boundary  = MTK_SCH_HS_BW;
++  Domain    = 0;
++
++  if ((MaxPacketSize == 0) || (DeviceSpeed == EFI_USB_SPEED_FULL) || (DeviceSpeed == EFI_USB_SPEED_LOW)) {
++    //
++    // A full/low-speed endpoint directly on a root port is scheduled by the
++    // hardware itself and only needs the packet count (a device behind a
++    // transaction translator would need the TT schedule, not ported here);
++    // an endpoint without a packet size is skipped.
++    //
++    *Schedule0 = 1;
++    *Schedule1 = 0;
++    return;
++  }
++
++  if (DeviceSpeed == EFI_USB_SPEED_SUPER) {
++    //
++    // One service opportunity per ESIT with as many packets as the ESIT
++    // payload takes, at least one.
++    //
++    Pkts      = ((UINT32)MaxEsitPayload + (UINT32)MaxPacketSize - 1) / (UINT32)MaxPacketSize;
++    if ((MaxEsitPayload == 0) || (Pkts == 0)) {
++      Pkts = (UINT32)(Mult + 1) * (UINT32)(MaxBurstSize + 1);
++    }
++
++    BurstMode = 1;
++    Boundary  = MTK_SCH_SS_BW;
++    Domain    = 1;
++  } else {
++    Pkts = (UINT32)MaxBurstSize + 1;
++  }
++
++  Budget  = (UINT32)MaxPacketSize * Pkts;
++  Esit    = (Interval < 6) ? ((UINT32)1 << Interval) : MTK_SCH_MAX_ESIT;
++  NumEsit = MTK_SCH_MAX_ESIT / Esit;
++
++  //
++  // Take the microframe of the interval on which the least bandwidth is
++  // used in the worst case, as alloc_sch_microframes() does.
++  //
++  MinBw     = 0xFFFFFFFF;
++  MinOffset = 0;
++  for (Offset = 0; Offset < Esit; Offset++) {
++    WorstBw = 0;
++    for (Index = 0; Index < NumEsit; Index++) {
++      UINT32  Bw;
++
++      Bw = mMtkSchBusBw[Domain][(Offset + Index * Esit) & (MTK_SCH_MAX_ESIT - 1)] + Budget;
++      if (Bw > WorstBw) {
++        WorstBw = Bw;
++      }
++    }
++
++    if ((WorstBw <= Boundary) && (WorstBw < MinBw)) {
++      MinBw     = WorstBw;
++      MinOffset = Offset;
++    }
++  }
++
++  for (Index = 0; Index < NumEsit; Index++) {
++    mMtkSchBusBw[Domain][(MinOffset + Index * Esit) & (MTK_SCH_MAX_ESIT - 1)] += Budget;
++  }
++
++  *Schedule0 = (Pkts & 0x7F) | (BurstMode << 11);
++  *Schedule1 = MinOffset & 0x3FFF;
++}
++
+ /**
+   Initialize endpoint context in input context.
+ 
+@@ -3084,6 +3209,22 @@ XhcInitializeEndpointContext (
+           InputContext->EP[Dci-1].CErr             = 3;
+         }
+ 
++        //
++        // Linux sets both fields of tx_info to the ESIT payload.
++        //
++        InputContext->EP[Dci-1].AverageTRBLength = InputContext->EP[Dci-1].MaxESITPayload;
++
++        XhcMtkScheduleInterruptEp (
++          DeviceSpeed,
++          (UINT8)InputContext->EP[Dci-1].Interval,
++          (UINT16)InputContext->EP[Dci-1].MaxPacketSize,
++          (UINT8)InputContext->EP[Dci-1].MaxBurstSize,
++          (UINT8)InputContext->EP[Dci-1].Mult,
++          (UINT16)InputContext->EP[Dci-1].MaxESITPayload,
++          &InputContext->EP[Dci-1].RsvdZ5,
++          &InputContext->EP[Dci-1].RsvdZ6
++          );
++
+         if (Xhc->UsbDevContext[SlotId].EndpointTransferRing[Dci-1] == NULL) {
+           EndpointTransferRing                                   = AllocateZeroPool (sizeof (TRANSFER_RING));
+           Xhc->UsbDevContext[SlotId].EndpointTransferRing[Dci-1] = (VOID *)EndpointTransferRing;
+@@ -3260,6 +3401,22 @@ XhcInitializeEndpointContext64 (
+           InputContext->EP[Dci-1].CErr             = 3;
+         }
+ 
++        //
++        // Linux sets both fields of tx_info to the ESIT payload.
++        //
++        InputContext->EP[Dci-1].AverageTRBLength = InputContext->EP[Dci-1].MaxESITPayload;
++
++        XhcMtkScheduleInterruptEp (
++          DeviceSpeed,
++          (UINT8)InputContext->EP[Dci-1].Interval,
++          (UINT16)InputContext->EP[Dci-1].MaxPacketSize,
++          (UINT8)InputContext->EP[Dci-1].MaxBurstSize,
++          (UINT8)InputContext->EP[Dci-1].Mult,
++          (UINT16)InputContext->EP[Dci-1].MaxESITPayload,
++          &InputContext->EP[Dci-1].RsvdZ5,
++          &InputContext->EP[Dci-1].RsvdZ6
++          );
++
+         if (Xhc->UsbDevContext[SlotId].EndpointTransferRing[Dci-1] == NULL) {
+           EndpointTransferRing                                   = AllocateZeroPool (sizeof (TRANSFER_RING));
+           Xhc->UsbDevContext[SlotId].EndpointTransferRing[Dci-1] = (VOID *)EndpointTransferRing;

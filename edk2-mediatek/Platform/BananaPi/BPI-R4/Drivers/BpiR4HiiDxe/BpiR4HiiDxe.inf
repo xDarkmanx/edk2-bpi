@@ -1,0 +1,57 @@
+## @file
+#
+#  Form "ID EEPROM" (Front Page): the identity of the board from the ID EEPROM,
+#  editable and written back on save.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = BpiR4HiiDxe
+  FILE_GUID                      = 3E26F71D-C265-4B26-8EF4-59AB5A82E646
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = BpiR4HiiDxeEntryPoint
+
+[Sources]
+  BpiR4HiiDxe.c
+  BpiR4Hii.h
+  BpiR4HiiVfr.vfr
+  BpiR4HiiStrings.uni
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+  Platform/BananaPi/BPI-R4/BPI_R4.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  HiiLib
+  MemoryAllocationLib
+  PrintLib
+  TlvEepromLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiHiiServicesLib
+
+[Guids]
+  gBpiR4BoardFormSetGuid                         ## PRODUCES ## GUID (formset, also the GUID of its buffer storage)
+  gEfiIfrFrontPageGuid                           ## CONSUMES ## GUID (category UiApp lists on the Front Page)
+
+[Protocols]
+  gEfiHiiDatabaseProtocolGuid                    ## CONSUMES
+  gEfiHiiConfigRoutingProtocolGuid               ## CONSUMES (BlockToConfig / ConfigToBlock for the storage)
+  gEfiHiiConfigAccessProtocolGuid                ## PRODUCES
+  gEfiDevicePathProtocolGuid                     ## PRODUCES
+  gBpiR4BoardIdProtocolGuid                      ## CONSUMES
+
+[Depex]
+  gEfiHiiDatabaseProtocolGuid AND gEfiHiiConfigRoutingProtocolGuid AND gBpiR4BoardIdProtocolGuid

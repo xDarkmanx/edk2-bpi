@@ -1,0 +1,45 @@
+From: Semenets V. Pavel <p.semenets@gmail.com>
+Subject: [PATCH 1/1] mt7988: raise BL33 size limit to 16 MiB for EDK2 payload
+
+BL2 ограничивает BL33 двумя мебибайтами (image_max_size = 0x200000).
+Образ UEFI (EDK2) в них не помещается: у Rock 5A один FV занимает 5 МиБ.
+
+BL33 загружается по адресу 0x41e00000. До ramoops (0x42ff0000) и TZRAM
+BL31 (0x43000000) там свободно почти 18 МиБ, поэтому новый лимит — 16 МиБ.
+
+Буфер распаковки FIP в BL2 увеличен с 4 до 8 МиБ — до начала буфера
+блочного ввода-вывода (IO_BLOCK_BUF, 0x41000000). Больше нельзя: области
+пересекутся. Сжатый xz образ BL33 должен поэтому помещаться в 8 МиБ вместе
+с рабочей областью распаковщика.
+
+FIP с BL33 больше 2 МиБ запускается только с BL2 из этой сборки:
+стоковый BL2 такой FIP не загрузит.
+
+Signed-off-by: Semenets V. Pavel <p.semenets@gmail.com>
+---
+diff --git a/plat/mediatek/apsoc_common/bl2/bl2_plat_setup.c b/plat/mediatek/apsoc_common/bl2/bl2_plat_setup.c
+index 5e56d5f11d9..341a551c0eb 100644
+--- a/plat/mediatek/apsoc_common/bl2/bl2_plat_setup.c
++++ b/plat/mediatek/apsoc_common/bl2/bl2_plat_setup.c
+@@ -93,7 +93,7 @@ static bl_mem_params_node_t bl2_mem_params_descs[] = {
+ 		SET_STATIC_PARAM_HEAD(image_info, PARAM_EP, VERSION_2,
+ 				      image_info_t, 0),
+ 		.image_info.image_base = BL33_BASE,
+-		.image_info.image_max_size = 0x200000 /* 2MB */,
++		.image_info.image_max_size = 0x1000000 /* 16MB */,
+ 
+ 		.next_handoff_image_id = INVALID_IMAGE_ID,
+ 	}
+diff --git a/plat/mediatek/apsoc_common/bl2/bl2_plat_setup.h b/plat/mediatek/apsoc_common/bl2/bl2_plat_setup.h
+index 91eb03e67f7..ae722275cb7 100644
+--- a/plat/mediatek/apsoc_common/bl2/bl2_plat_setup.h
++++ b/plat/mediatek/apsoc_common/bl2/bl2_plat_setup.h
+@@ -37,7 +37,7 @@ extern const struct initcall bl2_initcalls[];
+ 
+ /* FIP XZ decompression buffer */
+ #define FIP_DECOMP_BUF_OFFSET		0x40800000
+-#define FIP_DECOMP_BUF_SIZE		0x400000
++#define FIP_DECOMP_BUF_SIZE		0x800000
+ 
+ /* Block read buffer */
+ #define IO_BLOCK_BUF_OFFSET		0x41000000

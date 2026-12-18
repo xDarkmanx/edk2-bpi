@@ -1,0 +1,11 @@
+# Как в tianocore/edk2 (* -text): файлы платформы хранятся побайтно, без
+# нормализации переводов строк — часть из них в CRLF, и diff с upstream должен
+# оставаться чистым. Патчи тоже содержат CRLF-строки (файлы EDK2 в CRLF).
+edk2-mediatek/** -text
+LICENSE -text
+*.patch -text
+
+# Скрипты и Makefile всегда с LF (переводы строк важны для bash/make)
+*.sh text eol=lf
+Makefile text eol=lf
+Dockerfile text eol=lf

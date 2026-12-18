@@ -1,0 +1,31 @@
+## @file
+#
+#  ResetSystemLib for MediaTek MT7988A: PSCI SYSTEM_RESET / SYSTEM_OFF via SMC.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = ResetSystemLib
+  FILE_GUID                      = C4F7A2E9-6B31-4D58-8E07-2A9C4B6D1F83
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = ResetSystemLib
+  CONSTRUCTOR                    = ResetSystemLibConstructor
+
+[Sources]
+  ResetSystemLib.c
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  ArmMonitorLib
+  BaseLib
+  DebugLib

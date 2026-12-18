@@ -1,0 +1,28 @@
+# Исходники загружаются целиком: make fetch-all (версии — в configs/*-source.conf)
+/sources/*
+!/sources/.keep
+
+# Результаты сборки: BL2/FIP/BL33, образы SD, логи
+/output/
+
+# Рабочие файлы на машине разработчика: заметки, логи UART, черновики
+/tmp/
+/notes/
+AGENTS.md
+
+# Артефакты ATF/EDK2, попавшие в корень проекта
+*.img
+*.fv
+*.Fv
+fip*.bin
+bl2*.img
+BL33_AP_UEFI.Fv
+*.rej
+*.orig
+
+# IDE
+*.swp
+*~
+
+# Python
+__pycache__/

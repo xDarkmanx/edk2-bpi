@@ -1,0 +1,40 @@
+/** @file
+  Strings of the "ID EEPROM" formset.
+
+  Copyright (c) 2026, Netrix Team
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+#langdef en-US "English"
+
+#string STR_BPI_R4_FORM_SET_TITLE          #language en-US  "ID EEPROM"
+#string STR_BPI_R4_FORM_SET_HELP           #language en-US  "Identity of the board in its ID EEPROM. Editable fields are written to the EEPROM when the changes are saved"
+#string STR_BPI_R4_FORM_TITLE              #language en-US  "Board Information"
+#string STR_BPI_R4_IDENTITY_SUBTITLE       #language en-US  "Identity (ID EEPROM, ONIE TlvInfo)"
+#string STR_BPI_R4_EMPTY                   #language en-US  ""
+
+#string STR_BPI_R4_PRODUCT_NAME_PROMPT     #language en-US  "Product Name"
+#string STR_BPI_R4_PRODUCT_NAME_HELP       #language en-US  "TLV 0x21: name of the product"
+#string STR_BPI_R4_PART_NUMBER_PROMPT      #language en-US  "Part Number"
+#string STR_BPI_R4_PART_NUMBER_HELP        #language en-US  "TLV 0x22: part number of the board"
+#string STR_BPI_R4_PLATFORM_NAME_PROMPT    #language en-US  "Platform Name"
+#string STR_BPI_R4_PLATFORM_NAME_HELP      #language en-US  "TLV 0x28: not editable, the EEPROM always gets the platform name of this board"
+#string STR_BPI_R4_PLATFORM_NAME_VALUE     #language en-US  ""
+#string STR_BPI_R4_SERIAL_PROMPT           #language en-US  "Serial Number"
+#string STR_BPI_R4_SERIAL_HELP             #language en-US  "TLV 0x23: serial number of the unit"
+#string STR_BPI_R4_MANUFACTURER_PROMPT     #language en-US  "Manufacturer"
+#string STR_BPI_R4_MANUFACTURER_HELP       #language en-US  "TLV 0x2B: manufacturer of the board"
+#string STR_BPI_R4_VENDOR_PROMPT           #language en-US  "Vendor"
+#string STR_BPI_R4_VENDOR_HELP             #language en-US  "TLV 0x2D: vendor of the board"
+#string STR_BPI_R4_COUNTRY_CODE_PROMPT     #language en-US  "Country Code"
+#string STR_BPI_R4_COUNTRY_CODE_HELP       #language en-US  "TLV 0x2C: country of manufacture, two letters"
+
+#string STR_BPI_R4_MAC_SUBTITLE            #language en-US  "MAC addresses"
+#string STR_BPI_R4_BASE_MAC_PROMPT         #language en-US  "Base MAC"
+#string STR_BPI_R4_BASE_MAC_HELP           #language en-US  "TLV 0x24: base address, the other addresses follow it. Format XX:XX:XX:XX:XX:XX"
+#string STR_BPI_R4_MAC_FORMAT_ERROR        #language en-US  "Base MAC must be XX:XX:XX:XX:XX:XX (12 hex digits), a unicast address"
+#string STR_BPI_R4_MAC_COUNT_PROMPT        #language en-US  "MAC Addresses"
+#string STR_BPI_R4_MAC_COUNT_HELP          #language en-US  "TLV 0x2A: how many addresses are allocated from the base one. Not editable"
+#string STR_BPI_R4_MAC_COUNT_VALUE         #language en-US  ""

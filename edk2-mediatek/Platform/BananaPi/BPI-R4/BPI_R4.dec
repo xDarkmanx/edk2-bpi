@@ -1,0 +1,27 @@
+## @file
+#
+#  Banana Pi BPI-R4 (MediaTek MT7988A): board package.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  DEC_SPECIFICATION              = 0x00010005
+  PACKAGE_NAME                   = BPI_R4
+  PACKAGE_GUID                   = { 0x18493c3f, 0x724b, 0x409b, { 0xbc, 0x10, 0xf7, 0x69, 0x22, 0x4c, 0xbd, 0x72 } }
+  PACKAGE_VERSION                = 0.1
+
+[Includes]
+  Include
+  DeviceTree/include
+
+[Protocols]
+  ## Identity of the board from the ID EEPROM, published by BpiR4Dxe.
+  gBpiR4BoardIdProtocolGuid = { 0x9448bbc3, 0x62b3, 0x4593, { 0xae, 0x38, 0x2c, 0x88, 0xfa, 0xed, 0xa0, 0x7a } }
+
+[Guids]
+  ## Formset "ID EEPROM" on the Front Page (BpiR4HiiDxe); also the GUID of its buffer storage.
+  gBpiR4BoardFormSetGuid = { 0x6a411578, 0x04e7, 0x40fc, { 0x96, 0x9a, 0xc5, 0xb7, 0x0f, 0xeb, 0xdd, 0x04 } }

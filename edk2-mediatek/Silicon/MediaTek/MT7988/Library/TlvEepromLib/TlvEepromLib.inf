@@ -1,0 +1,30 @@
+## @file
+#
+#  Reader and writer for EEPROMs formatted as an ONIE TlvInfo table.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = TlvEepromLib
+  FILE_GUID                      = DC527A5D-E03D-4E2C-8621-65D35CD209AC
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 0.1
+  LIBRARY_CLASS                  = TlvEepromLib
+
+[Sources]
+  TlvEepromBuild.c
+  TlvEepromLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib

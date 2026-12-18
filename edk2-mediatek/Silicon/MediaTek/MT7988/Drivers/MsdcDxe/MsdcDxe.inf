@@ -1,0 +1,52 @@
+## @file
+#
+#  MSDC (MediaTek SD/MMC controller) host driver for MT7988A.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = MsdcDxe
+  FILE_GUID                      = 3C7D1E52-8A46-4B9F-9D21-E5F0C8A7B614
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = MsdcDxeInitialize
+
+[Sources]
+  MsdcDxe.c
+  MsdcHw.c
+  MsdcCard.c
+  MsdcDxe.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  IoLib
+  MemoryAllocationLib
+  PcdLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiSdMmcPassThruProtocolGuid                  ## BY_START
+  gEfiDevicePathProtocolGuid                     ## BY_START
+
+[FixedPcd]
+  gMT7988TokenSpaceGuid.PcdMsdcBaseAddress
+  gMT7988TokenSpaceGuid.PcdMsdcTopBaseAddress
+  gMT7988TokenSpaceGuid.PcdMsdcSourceClockHz
+
+[Depex]
+  TRUE

@@ -1,0 +1,57 @@
+## @file
+#
+#  USB host (xHCI, ssusb1) of MT7988A: clocks, T-PHY, IP port control and
+#  registration of the controller as a non-discoverable device.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = Mt7988UsbDxe
+  FILE_GUID                      = 736D6B47-ED36-4924-8B67-EE64CC69945A
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = Mt7988UsbDxeInitialize
+
+[Sources]
+  Mt7988UsbDxe.c
+  Mt7988UsbPhy.c
+  Mt7988UsbDxe.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+
+[LibraryClasses]
+  DebugLib
+  IoLib
+  MemoryAllocationLib
+  NonDiscoverableDeviceRegistrationLib
+  PcdLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[FixedPcd]
+  gMT7988TokenSpaceGuid.PcdUsbXhciBaseAddress
+  gMT7988TokenSpaceGuid.PcdUsbIppcBaseAddress
+  gMT7988TokenSpaceGuid.PcdUsbTPhyU2PortBase
+  gMT7988TokenSpaceGuid.PcdUsbTPhyU3PortBase
+
+[Guids]
+  gEfiEventReadyToBootGuid                    ## CONSUMES ## Event
+  gEfiEndOfDxeEventGroupGuid
+
+[Protocols]
+  gEfiBlockIoProtocolGuid                      ## CONSUMES
+  gEfiPciIoProtocolGuid                       ## CONSUMES
+  gEfiSimpleFileSystemProtocolGuid            ## CONSUMES
+  gEfiUsb2HcProtocolGuid                      ## CONSUMES
+  gEfiUsbIoProtocolGuid                       ## CONSUMES
+
+[Depex]
+  TRUE

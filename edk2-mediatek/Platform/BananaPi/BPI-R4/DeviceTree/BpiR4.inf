@@ -1,0 +1,31 @@
+## @file
+#
+#  Board device tree, compiled into the firmware volume as a RAW section.
+#
+#  The sources under devicetree/ and include/ are a copy of the board DTS and
+#  the dt-bindings headers it needs, taken from the kernel tree with
+#  bpi-uefi/tmp/tools/sync-dts.py. Re-run it when the kernel DTS changes.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = DeviceTree-BpiR4
+  FILE_GUID                      = 6D3A2F1C-4B7E-4E8A-9C5D-2A1F7B3E9D42
+  MODULE_TYPE                    = USER_DEFINED
+  VERSION_STRING                 = 1.0
+
+[Sources]
+  devicetree/mt7988a-bananapi-bpi-r4.dts
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Platform/BananaPi/BPI-R4/BPI_R4.dec
+
+[BuildOptions]
+  # -@: keep the __symbols__ block, overlays reference nodes by label
+  *_*_*_DTC_FLAGS = -@ -H epapr
