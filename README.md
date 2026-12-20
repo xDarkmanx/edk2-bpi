@@ -26,6 +26,7 @@ Verified on the board (BPI-R4, 8 GiB DDR4):
 - EDK2 starts from BL31, RAM size detection, UART console, reset and shutdown through PSCI;
 - SD card (MSDC) — boot from the ESP, FAT file systems in Shell and Setup;
 - USB 3.0 (xHCI) together with the on-board VL822 hub: modem, card reader, hotplug, boot from USB;
+- NVMe SSD in the M.2 slot (PCIe Gen3 x1 root complex of the SoC): the disk, its GPT partitions and a boot option;
 - ID EEPROM (ONIE TlvInfo) — view and edit in Setup (Device Manager → ID EEPROM);
 - device tree (DTB) for the OS: the board DTS from the Linux kernel is built into the
   firmware and published through the EBBR configuration table; DTB and overlays can be
@@ -37,8 +38,10 @@ Verified on the board (BPI-R4, 8 GiB DDR4):
 Not yet:
 
 - booting from the SPI NAND (only the UEFI variables live there so far; the firmware is loaded from SD);
+- variables surviving the vendor image: its UBI partition covers the whole SPI NAND after 2 MiB, so once the
+  vendor loader or its OS has run, the variables are gone (the firmware then starts an empty store);
 - eMMC (the MSDC0 bus is shared with the SD slot — needs a pin switch and driver work);
-- network (SNP/HTTP Boot), PCIe/NVMe, graphics.
+- network (SNP/HTTP Boot), graphics.
 
 ## Components and versions
 

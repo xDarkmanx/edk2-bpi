@@ -100,6 +100,8 @@ configuration tables), `dh -p SimpleFileSystem`, `map -r`.
 - SD card: `map -r` shows the partitions, `FS0:` opens, `BOOTAA64.EFI` boots from SD;
 - USB: the on-board VL822 hub — Quectel RM520N modem (M.2 B-key), card reader, hotplug
   (insert a card — a new `FSx:` appears), boot from a USB stick;
+- NVMe: an SSD in the M.2 slot — `map -r` lists the disk and its partitions, a `UEFI <model>` boot option
+  appears (to boot from it the SSD needs an ESP with `\EFI\BOOT\BOOTAA64.EFI`; the firmware creates nothing);
 - EEPROM: Device Manager → ID EEPROM — the fields are read and saved;
 - DTB: `devtree` shows the table; the OS starts with 4 CPUs;
 - UEFI variables: `setvar Test -guid 2F8C4E6A-7B1D-4C93-A5E2-8D0B3F6C1A97 -nv -bs =0x42`, `reset`, then
@@ -111,6 +113,11 @@ configuration tables), `dh -p SimpleFileSystem`, `map -r`.
 
 - eMMC does not work: the MSDC0 bus on the board is switched by pins between the SD slot and eMMC,
   the SD slot is selected by default;
-- no network (PXE/HTTP Boot), NVMe/PCIe; the firmware itself is loaded from the SD card
+- no network (PXE/HTTP Boot); the firmware itself is loaded from the SD card
   (booting from the SPI NAND is not done yet, only the UEFI variables are stored there);
+- the UEFI variables live in the SPI NAND at 0x980000-0xB00000, and the device tree of the vendor image
+  spreads its UBI partition over the whole flash from 2 MiB: after the vendor loader or its OS has run,
+  both copies are unreadable (`SnfiNand: copy N header unreadable` in the log) and the firmware starts
+  with an empty store. Until the OS partition table is aligned with the firmware, the variables are only
+  guaranteed across boots of this firmware;
 - text console only (UART).
