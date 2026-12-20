@@ -115,9 +115,10 @@ configuration tables), `dh -p SimpleFileSystem`, `map -r`.
   the SD slot is selected by default;
 - no network (PXE/HTTP Boot); the firmware itself is loaded from the SD card
   (booting from the SPI NAND is not done yet, only the UEFI variables are stored there);
-- the UEFI variables live in the SPI NAND at 0x980000-0xB00000, and the device tree of the vendor image
-  spreads its UBI partition over the whole flash from 2 MiB: after the vendor loader or its OS has run,
+- the UEFI variables live in the SPI NAND at 0x980000-0xB00000. The device tree published by the firmware
+  declares the areas of the firmware (`fip`, `uefi-nv`) and starts the `ubi` partition of the OS at
+  0xB00000, so an OS installed through this firmware leaves them alone. The vendor image thinks otherwise:
+  its device tree spreads UBI over the whole flash from 2 MiB, so after the vendor loader or its OS has run,
   both copies are unreadable (`SnfiNand: copy N header unreadable` in the log) and the firmware starts
-  with an empty store. Until the OS partition table is aligned with the firmware, the variables are only
-  guaranteed across boots of this firmware;
+  with an empty store. A vendor image in the NAND and the UEFI variables do not coexist;
 - text console only (UART).

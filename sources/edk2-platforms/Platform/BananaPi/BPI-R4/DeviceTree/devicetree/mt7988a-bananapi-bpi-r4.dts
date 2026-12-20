@@ -444,9 +444,22 @@
 			read-only;
 		};
 
-		partition@200000 {
+		/* Firmware of the UEFI image: BL31 + EDK2, 0x580000-0x980000. */
+		partition@580000 {
+			label = "fip";
+			reg = <0x580000 0x400000>;
+		};
+
+		/* UEFI variables of the UEFI image, 0x980000-0xb00000. */
+		partition@980000 {
+			label = "uefi-nv";
+			reg = <0x980000 0x180000>;
+		};
+
+		/* The OS starts here; a vendor image with UBI from 0x200000 does not fit. */
+		partition@b00000 {
 			label = "ubi";
-			reg = <0x200000 0x7e00000>;
+			reg = <0xb00000 0x7500000>;
 			compatible = "linux,ubi";
 
 			volumes {
