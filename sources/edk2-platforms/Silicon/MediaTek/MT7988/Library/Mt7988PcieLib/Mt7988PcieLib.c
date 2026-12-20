@@ -5,8 +5,9 @@
   The sequence is the one of the Linux driver pcie-mediatek-gen3.c for the
   mt8192/mt7986/mt7988 family (mtk_pcie_power_up() + mtk_pcie_startup_port()):
   - the four INFRACFG gates peri_26m, tl_26m, pipe and 133m, behind the
-    TOPCKGEN muxes csw_infra_f26m_sel (mpll) and sysaxi_sel (net1pll) and the
-    INFRACFG mux infra_pcie_gfmux_tl_o_p3_sel,
+    TOPCKGEN muxes csw_infra_f26m_sel (mpll), sysaxi_sel (net1pll) and
+    pextp_tl_p3_sel (net2pll_d6, 133 MHz) and the INFRACFG mux
+    infra_pcie_gfmux_tl_o_p3_sel, which the board runs on pextp, not f26m,
   - PERST# of the socket on GPIO 20 in its pcie function,
   - MAC: RC mode, class code, INTx masked, no DVFSRC voltage request, every
     MAC reset asserted for 100 ms (TPVPERL) and released together,
@@ -34,6 +35,7 @@
 #include <Library/TimerLib.h>
 #include <Library/Mt7988GpioLib.h>
 #include <Library/Mt7988PcieLib.h>
+#include <IndustryStandard/Pci22.h>
 
 //
 // MAC registers (pcie-mediatek-gen3.c).
@@ -98,12 +100,26 @@
 //
 // MODULE_CLK_SEL_1: infra_pcie_gfmux_tl_o_p3_sel, 2 bits, parents
 // { rtc_32k, f26m, f26m, pextp_tl_p3_sel }. SET/CLR only, no update bit.
+// The DT calls this clock "tl_26m", but the vendor bootloader and the kernel
+// leave it on pextp_tl_p3_sel (133 MHz, measured on the board 20.12.2026:
+// LTSSM in L0, NVMe enumerated); with f26m the link never left detect.quiet.
 //
 #define MT7988_INFRA_TL_SEL_SET  0x20
 #define MT7988_INFRA_TL_SEL_CLR  0x24
 #define MT7988_INFRA_TL_SEL_STA  0x28
 #define MT7988_INFRA_TL_P3_MASK  (BIT6 | BIT7)
-#define MT7988_INFRA_TL_P3_F26M  BIT6
+#define MT7988_INFRA_TL_P3_PEXTP (BIT6 | BIT7)
+//
+// pextp_tl_p3_sel: TOPCKGEN CLK_CFG_5, parents { xtal, net2pll_d6, mmpll_d8,
+// mpll_d8_d2, rtc_32k }; net2pll_d6 = 800 MHz / 6. Update bit in UPDATE0.
+//
+#define MT7988_CLK_CFG_5       0x050
+#define MT7988_CLK_CFG_5_STA   0x05C
+#define MT7988_CLK_PEXTP_P3_MUX_MASK  (BIT16 | BIT17 | BIT18)
+#define MT7988_CLK_PEXTP_P3_GATE      BIT23
+#define MT7988_CLK_PEXTP_P3_PARENT    BIT16   // net2pll_d6
+#define MT7988_CLK_CFG_UPDATE0 0x1C0
+#define MT7988_CLK_PEXTP_P3_UPD BIT22
 
 //
 // TOPCKGEN: parents of the gates above, inverted polarity too. The muxes are
@@ -135,8 +151,16 @@
 //
 #define MT7988_APMIXED_BASE  0x1001E000UL
 #define MT7988_NET1PLL_CON0  0x144
+#define MT7988_NET2PLL_CON0  0x154
 #define MT7988_PLL_EN_MASK   0xFF000001UL
 #define MT7988_PLL_DIV_RSTB  BIT23
+
+//
+// PHY of pcie3: lane registers programmed by BL2 (EQ presets) and the CKM
+// calibration; dumped on a link failure for a comparison with Linux.
+//
+#define MT7988_PCIE3_PHY_BASE  0x11E78000UL
+#define MT7988_PCIE3_PHY_DUMP  0xD4
 
 STATIC_ASSERT (
   ((MT7988_PCIE3_MEM_LIMIT - MT7988_PCIE3_MEM_BASE + 1) & (MT7988_PCIE3_MEM_LIMIT - MT7988_PCIE3_MEM_BASE)) == 0,
@@ -178,6 +202,7 @@ PcieMuxSelect (
   IN UINT32  Cfg,
   IN UINT32  Mask,
   IN UINT32  Value,
+  IN UINT32  UpdateReg,
   IN UINT32  Update
   )
 {
@@ -189,9 +214,9 @@ PcieMuxSelect (
 
   MmioWrite32 (MT7988_TOPCKGEN_BASE + Cfg + 8, (~Value) & Mask);
   MmioWrite32 (MT7988_TOPCKGEN_BASE + Cfg + 4, Value);
-  MmioWrite32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_UPDATE1, Update);
+  MmioWrite32 (MT7988_TOPCKGEN_BASE + UpdateReg, Update);
   for (Tries = 0; Tries < MT7988_CLK_UPDATE_TRIES; Tries++) {
-    if ((MmioRead32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_UPDATE1) & Update) == 0) {
+    if ((MmioRead32 (MT7988_TOPCKGEN_BASE + UpdateReg) & Update) == 0) {
       break;
     }
 
@@ -199,8 +224,37 @@ PcieMuxSelect (
   }
 
   return ((MmioRead32 (MT7988_TOPCKGEN_BASE + Cfg) & Mask) == Value) &&
-         ((MmioRead32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_UPDATE1) & Update) == 0);
+         ((MmioRead32 (MT7988_TOPCKGEN_BASE + UpdateReg) & Update) == 0);
 }
+
+/**
+  Prepare a PLL as mtk_pll_prepare() does: the PLL and every output divider.
+**/
+STATIC
+VOID
+PciePllEnable (
+  IN UINT32      Offset,
+  IN CONST CHAR8 *Name
+  )
+{
+  UINT32  Before;
+
+  Before = MmioRead32 (MT7988_APMIXED_BASE + Offset);
+  MmioWrite32 (MT7988_APMIXED_BASE + Offset, Before | MT7988_PLL_EN_MASK | MT7988_PLL_DIV_RSTB);
+  DEBUG ((
+    DEBUG_INFO,
+    "Mt7988Pcie: %a CON0 0x%08x -> 0x%08x\n",
+    Name,
+    Before,
+    MmioRead32 (MT7988_APMIXED_BASE + Offset)
+    ));
+}
+
+STATIC
+VOID
+PcieDumpPhy (
+  VOID
+  );
 
 /**
   Enable the clocks of pcie3: the PLL and the parent muxes first, then the
@@ -212,33 +266,56 @@ PcieEnableClocks (
   VOID
   )
 {
-  UINT32  Con0;
   UINT32  Infra0;
   UINT32  Infra3;
   UINT32  TlSel;
   BOOLEAN  Updated;
   BOOLEAN  F26M;
   BOOLEAN  Sysaxi;
+  BOOLEAN  Pextp;
 
-  Con0 = MmioRead32 (MT7988_APMIXED_BASE + MT7988_NET1PLL_CON0);
-  MmioWrite32 (MT7988_APMIXED_BASE + MT7988_NET1PLL_CON0, Con0 | MT7988_PLL_EN_MASK | MT7988_PLL_DIV_RSTB);
+  PciePllEnable (MT7988_NET1PLL_CON0, "net1pll");
+  PciePllEnable (MT7988_NET2PLL_CON0, "net2pll");
   MicroSecondDelay (20);
 
   //
-  // Gate bits of the two muxes: CLR starts the clock.
+  // Gate bits of the muxes: CLR starts the clock.
   //
   MmioWrite32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_10_CLR, MT7988_CLK_SYSAXI_GATE);
   MmioWrite32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_13_CLR, MT7988_CLK_F26M_GATE);
+  MmioWrite32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_5 + 8, MT7988_CLK_PEXTP_P3_GATE);
 
-  Sysaxi = PcieMuxSelect (MT7988_CLK_CFG_10, MT7988_CLK_SYSAXI_MUX, MT7988_CLK_SYSAXI_MUX, MT7988_CLK_SYSAXI_UPD);
-  F26M   = PcieMuxSelect (MT7988_CLK_CFG_13, MT7988_CLK_F26M_MUX, MT7988_CLK_F26M_MUX, MT7988_CLK_F26M_UPD);
+  Sysaxi = PcieMuxSelect (
+             MT7988_CLK_CFG_10,
+             MT7988_CLK_SYSAXI_MUX,
+             MT7988_CLK_SYSAXI_MUX,
+             MT7988_CLK_CFG_UPDATE1,
+             MT7988_CLK_SYSAXI_UPD
+             );
+  F26M = PcieMuxSelect (
+           MT7988_CLK_CFG_13,
+           MT7988_CLK_F26M_MUX,
+           MT7988_CLK_F26M_MUX,
+           MT7988_CLK_CFG_UPDATE1,
+           MT7988_CLK_F26M_UPD
+           );
+  Pextp = PcieMuxSelect (
+            MT7988_CLK_CFG_5,
+            MT7988_CLK_PEXTP_P3_MUX_MASK,
+            MT7988_CLK_PEXTP_P3_PARENT,
+            MT7988_CLK_CFG_UPDATE0,
+            MT7988_CLK_PEXTP_P3_UPD
+            );
 
   //
-  // The transaction layer clock of pcie3 comes from f26m, not from the
-  // 32 kHz RTC.
+  // The transaction layer clock of pcie3: pextp_tl_p3_sel (133 MHz), as the
+  // kernel runs it on this board.
   //
-  MmioWrite32 (MT7988_INFRACFG_BASE + MT7988_INFRA_TL_SEL_CLR, MT7988_INFRA_TL_P3_MASK & ~MT7988_INFRA_TL_P3_F26M);
-  MmioWrite32 (MT7988_INFRACFG_BASE + MT7988_INFRA_TL_SEL_SET, MT7988_INFRA_TL_P3_F26M);
+  MmioWrite32 (
+    MT7988_INFRACFG_BASE + MT7988_INFRA_TL_SEL_CLR,
+    MT7988_INFRA_TL_P3_MASK & ~MT7988_INFRA_TL_P3_PEXTP
+    );
+  MmioWrite32 (MT7988_INFRACFG_BASE + MT7988_INFRA_TL_SEL_SET, MT7988_INFRA_TL_P3_PEXTP);
 
   MmioWrite32 (MT7988_INFRACFG_BASE + MT7988_INFRA0_CLK_CLR, MT7988_CLK_INFRA_PCIE_PERI_26M_P3);
   MmioWrite32 (
@@ -251,16 +328,16 @@ PcieEnableClocks (
            (MT7988_CLK_INFRA_PCIE_GFMUX_TL_P3 | MT7988_CLK_INFRA_PCIE_PIPE_P3 | MT7988_CLK_INFRA_133M_PCIE_P3);
   TlSel  = MmioRead32 (MT7988_INFRACFG_BASE + MT7988_INFRA_TL_SEL_STA) & MT7988_INFRA_TL_P3_MASK;
 
-  Updated = Sysaxi && F26M;
+  Updated = Sysaxi && F26M && Pextp;
   DEBUG ((
     DEBUG_INFO,
-    "Mt7988Pcie: pcie3 clocks: net1pll CON0 0x%x -> 0x%x, sysaxi mux %u gated %u, f26m mux %u gated %u, tl mux %u%a, INFRA0 gated 0x%x, INFRA3 gated 0x%x\n",
-    Con0,
-    MmioRead32 (MT7988_APMIXED_BASE + MT7988_NET1PLL_CON0),
+    "Mt7988Pcie: pcie3 clocks: sysaxi mux %u gated %u, f26m mux %u gated %u, pextp tl mux %u gated %u, tl mux %u%a, INFRA0 gated 0x%x, INFRA3 gated 0x%x\n",
     (MmioRead32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_10) & MT7988_CLK_SYSAXI_MUX) ? 1 : 0,
     (MmioRead32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_10_STA) & MT7988_CLK_SYSAXI_GATE) ? 1 : 0,
     (MmioRead32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_13) & MT7988_CLK_F26M_MUX) ? 1 : 0,
     (MmioRead32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_13_STA) & MT7988_CLK_F26M_GATE) ? 1 : 0,
+    (MmioRead32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_5) >> 16) & 0x7,
+    (MmioRead32 (MT7988_TOPCKGEN_BASE + MT7988_CLK_CFG_5_STA) & MT7988_CLK_PEXTP_P3_GATE) ? 1 : 0,
     (TlSel >> 6) & 0x3,
     Updated ? "" : " (mux update timed out)",
     Infra0,
@@ -315,7 +392,10 @@ Mt7988PcieInit (
 {
   EFI_STATUS  Status;
   UINT32      Val;
+  UINT32      Previous;
   UINT32      Waited;
+  UINT8       States[8];
+  UINTN       Index;
 
   Status = PcieEnableClocks ();
   if (EFI_ERROR (Status)) {
@@ -362,15 +442,59 @@ Mt7988PcieInit (
     MicroSecondDelay (PCIE_LINK_POLL_US);
   }
 
-  Val = MmioRead32 (MT7988_PCIE3_BASE + PCIE_LTSSM_STATUS_REG);
+  //
+  // An idle LTSSM alternates between detect.quiet and detect.active every
+  // few milliseconds; a stuck one points to a clock, not to an empty socket.
+  //
+  Previous = MmioRead32 (MT7988_PCIE3_BASE + PCIE_LTSSM_STATUS_REG);
+  for (Index = 0; Index < ARRAY_SIZE (States); Index++) {
+    MicroSecondDelay (15000);
+    States[Index] = (UINT8)(MmioRead32 (MT7988_PCIE3_BASE + PCIE_LTSSM_STATUS_REG) >> PCIE_LTSSM_STATE_SHIFT);
+  }
+
+  Val = Previous;
   DEBUG ((
     DEBUG_WARN,
-    "Mt7988Pcie: pcie3 link down, LTSSM %a (0x%x), RST_CTRL 0x%x\n",
+    "Mt7988Pcie: pcie3 link down, LTSSM %a (0x%x), states over %u ms %u %u %u %u %u %u %u %u, LINK_STATUS 0x%x, RST_CTRL 0x%x, RC %04x:%04x\n",
     (Val >> PCIE_LTSSM_STATE_SHIFT) <= 0x15 ? mLtssmStates[Val >> PCIE_LTSSM_STATE_SHIFT] : "unknown",
     Val,
-    MmioRead32 (MT7988_PCIE3_BASE + PCIE_RST_CTRL_REG)
+    (UINT32)(ARRAY_SIZE (States) * 15),
+    States[0],
+    States[1],
+    States[2],
+    States[3],
+    States[4],
+    States[5],
+    States[6],
+    States[7],
+    MmioRead32 (MT7988_PCIE3_BASE + PCIE_LINK_STATUS_REG),
+    MmioRead32 (MT7988_PCIE3_BASE + PCIE_RST_CTRL_REG),
+    Mt7988PcieConfigRead16 (PCI_VENDOR_ID_OFFSET),
+    Mt7988PcieConfigRead16 (PCI_DEVICE_ID_OFFSET)
     ));
+  PcieDumpPhy ();
   return EFI_TIMEOUT;
+}
+
+/**
+  Print the non-zero lane registers of the PHY of pcie3, to compare them
+  with what Linux runs on the same board.
+**/
+STATIC
+VOID
+PcieDumpPhy (
+  VOID
+  )
+{
+  UINT32  Offset;
+  UINT32  Value;
+
+  for (Offset = 0; Offset < MT7988_PCIE3_PHY_DUMP; Offset += 4) {
+    Value = MmioRead32 (MT7988_PCIE3_PHY_BASE + Offset);
+    if (Value != 0) {
+      DEBUG ((DEBUG_INFO, "Mt7988Pcie: phy +%03x = 0x%08x\n", Offset, Value));
+    }
+  }
 }
 
 /**
