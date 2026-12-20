@@ -138,6 +138,17 @@ SnfiNandHex (
   );
 
 /**
+ * Show the first bytes of a page: an erased page, a foreign loader and a
+ * foreign ECC layout are told apart at a glance.
+**/
+STATIC
+VOID
+SnfiNandReportPage (
+  IN UINT64        Address,
+  IN CONST CHAR8  *Label
+  );
+
+/**
  * A page read back differs from the image: show where they differ and what
  * the flash holds in the end of the page and in its spare area, read raw,
  * without ECC. The raw page needs a buffer from the pool: boot services only.
@@ -629,7 +640,12 @@ NvramLoad (
     Status = NvramReadHeader ((UINTN)Copy, &Header);
     if (EFI_ERROR (Status)) {
       if (Status == EFI_DEVICE_ERROR) {
-        DEBUG ((DEBUG_WARN, "SnfiNand: copy %u header unreadable\n", (UINT32)Copy));
+        CHAR8  Label[24];
+
+        AsciiSPrint (Label, sizeof (Label), "copy %u header", (UINT32)Copy);
+        DEBUG ((DEBUG_WARN, "SnfiNand: %a unreadable\n", Label));
+        // Who else writes here (a vendor loader, an OS) is seen in the raw page
+        SnfiNandReportPage (NvramPageAddress ((UINTN)Copy, 0), Label);
       } else {
         DEBUG ((DEBUG_INFO, "SnfiNand: copy %u is empty or not ours\n", (UINT32)Copy));
       }
@@ -917,13 +933,14 @@ SnfiNandAllFF (
 }
 
 /**
- * Show the first page of the flash: it tells an erased chip, a vendor loader
- * and a foreign ECC layout apart at a glance.
+ * Show the first bytes of a page: an erased page, a vendor loader and a
+ * foreign ECC layout are told apart at a glance.
 **/
 STATIC
 VOID
-SnfiNandReportFirstPage (
-  VOID
+SnfiNandReportPage (
+  IN UINT64        Address,
+  IN CONST CHAR8  *Label
   )
 {
   UINT8   *Page;
@@ -940,11 +957,11 @@ SnfiNandReportFirstPage (
   }
 
   SetMem (Page, mInfo.pagesize, 0xFF);
-  Ret = mtk_snand_read_page (mSnf, 0, Page, NULL, false);
+  Ret = mtk_snand_read_page (mSnf, Address, Page, NULL, false);
   if (Ret == 0) {
     SnfiNandHex (Line, Page, 16);
     Blank = SnfiNandAllFF (Page, 16);
-    DEBUG ((DEBUG_INFO, "SnfiNand: offset 0: %a%a\n", Line, Blank ? " (blank)" : ""));
+    DEBUG ((DEBUG_INFO, "SnfiNand: %a: %a%a\n", Label, Line, Blank ? " (blank)" : ""));
     goto Done;
   }
 
@@ -953,13 +970,14 @@ SnfiNandReportFirstPage (
   // size) or the read itself is broken (nothing readable at all).
   SetMem (Page, mInfo.pagesize, 0xFF);
   SetMem (Oob, mInfo.sparesize, 0xFF);
-  Ret = mtk_snand_read_page (mSnf, 0, Page, Oob, true);
+  Ret = mtk_snand_read_page (mSnf, Address, Page, Oob, true);
   SnfiNandHex (Line, Page, 16);
   SnfiNandHex (Line2, Oob, 16);
   Blank = SnfiNandAllFF (Page, 16) && SnfiNandAllFF (Oob, 16);
   DEBUG ((
     DEBUG_INFO,
-    "SnfiNand: offset 0: ECC decode failed; raw data %a, raw OOB %a%a\n",
+    "SnfiNand: %a: ECC decode failed; raw data %a, raw OOB %a%a\n",
+    Label,
     Line,
     Line2,
     Blank ? " (blank)" : " (data in a foreign ECC layout)"
@@ -1157,7 +1175,7 @@ SnfiNandDxeEntryPoint (
       mInfo.spare_per_sector
       ));
 
-    SnfiNandReportFirstPage ();
+    SnfiNandReportPage (0, "offset 0");
 
     mScratchPage = AllocateRuntimePool (mInfo.pagesize);
     ASSERT (mScratchPage != NULL);
