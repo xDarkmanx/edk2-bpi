@@ -331,6 +331,8 @@
   gEmbeddedTokenSpaceGuid.PcdPrePiProduceMemoryTypeInformationHob|TRUE
 
   gEfiMdeModulePkgTokenSpaceGuid.PcdTurnOffUsbLegacySupport|TRUE
+[PcdsFixedAtBuild.common]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"$(FIRMWARE_VER)"
   #
   # DxeNetLib would otherwise insist on the "secure" RNG algorithms of the EFI
   # RNG protocol: on AArch64 that is the TRNG firmware interface, which BL31
@@ -340,9 +342,6 @@
   # transaction IDs and TCP sequence numbers of a firmware.
   #
   gEfiMdePkgTokenSpaceGuid.PcdEnforceSecureRngAlgorithms|FALSE
-
-[PcdsFixedAtBuild.common]
-  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"$(FIRMWARE_VER)"
 
   #
   # IO is mapped to memory space, so we use the same size of
