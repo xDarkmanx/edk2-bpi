@@ -182,12 +182,11 @@
 // GMAC block (0x15110000)
 //
 #define MT7988_ETH_GMAC_PPSC          0x0000
-#define MT7988_ETH_GMAC_PHY_MDC_CFG_S 24
-#define MT7988_ETH_GMAC_PHY_MDC_CFG_M 0x3F000000
+// The MDIO master of the frame engine (the same layout as PHY_IAC of the GSW)
+#define MT7988_ETH_GMAC_PIAC          0x0004
 #define MT7988_ETH_GMAC_XGMAC_STS     0x000C
 #define MT7988_ETH_GMAC_P1_FORCE_LINK BIT15
 #define MT7988_ETH_GMAC_MAC_MISC      0x0010
-#define MT7988_ETH_GMAC_MDC_TURBO     BIT4
 #define MT7988_ETH_GMAC_GDM1_GSW_BRIDGE  BIT0
 #define MT7988_ETH_GMAC_GSW_CFG       0x0080
 #define MT7988_ETH_GMAC_GSWTX_IPG_S   16
@@ -213,6 +212,20 @@
 #define MT7988_ETH_GSW_PMCR(p)          (0x3000 + (p) * 0x100)
 #define MT7988_ETH_GSW_PMSR(p)          (0x3008 + (p) * 0x100)
 #define MT7988_ETH_GSW_PMSR_LINK        BIT0
+#define MT7988_ETH_GSW_SYS_CTRL         0x7000
+#define MT7988_ETH_GSW_SYS_CTRL_PHY_RST BIT2
+#define MT7988_ETH_GSW_SYS_CTRL_INIT_DONE  \
+  (BIT16 | BIT20 | BIT21 | BIT22)
+// PMDC_CFG: MDC of the master = 125 MHz / N (0x32 = 2.5 MHz after reset)
+#define MT7988_ETH_GSW_PMDC_CFG         0x7014
+// PHY_POLL: bit 15 preamble, bits 14 RX_TA1 check off, bits 22:16 EEE polling
+#define MT7988_ETH_GSW_PHY_POLL         0x7018
+#define MT7988_ETH_GSW_PHY_POLL_PRE_EN  BIT15
+#define MT7988_ETH_GSW_PHY_POLL_TA1_OFF BIT14
+#define MT7988_ETH_GSW_PHY_POLL_EEE     0x007F0000
+// PHY status of ports 3..0 as the switch sees them: a byte per port, port 0
+// in bits 7:0 (bit 0 link, bits 2:1 speed, bit 3 duplex)
+#define MT7988_ETH_GSW_PSR_P3_P0        0x7020
 
 // PMCR of MT7531 and MT7988: bits 31:25 enable the forcing of the field
 // below them, the value fields are the ones of MT7530
@@ -261,9 +274,11 @@
 #define MT7988_ETH_PHY_CMD_WRITE      1
 #define MT7988_ETH_PHY_CMD_READ       2
 #define MT7988_ETH_PHY_ST_C22         1
-#define MT7988_ETH_MDC_MAX_FREQ       25000000
-#define MT7988_ETH_MDC_FREQ           2500000
-// The busy bit of the MDIO master of the switch lags behind the command
+// The ID of the internal GPHYs (mediatek-ge-soc.c, PHY_ID_MT7988)
+#define MT7988_ETH_PHY_ID1            0x03A2
+#define MT7988_ETH_PHY_ID2            0x9481
+// The command runs in the clock domain of the switch: let it start before
+// the busy bit is polled (a 64-bit frame at 2.5 MHz takes 26 us)
 #define MT7988_ETH_MDIO_START_US      5
 
 //

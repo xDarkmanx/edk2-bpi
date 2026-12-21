@@ -102,7 +102,7 @@ STATIC CONST MT7988_ETH_CLK_MUX  mClockMuxes[] = {
 
 STATIC BOOLEAN  mRxLogged;
 STATIC BOOLEAN  mPhysDumped;
-STATIC BOOLEAN  mMdioLagLogged;
+STATIC BOOLEAN  mIacLogged;
 
 STATIC
 VOID
@@ -341,26 +341,12 @@ FeReset (
     ));
 }
 
-/**
-  MDIO timing of the GMAC block (mtk_eth_mdc_init()).
-**/
-STATIC
-VOID
-MdcInit (
-  VOID
-  )
-{
-  UINT32  Divider;
-
-  Divider = (MT7988_ETH_MDC_MAX_FREQ + MT7988_ETH_MDC_FREQ - 1) / MT7988_ETH_MDC_FREQ;
-  GmacRmw (MT7988_ETH_GMAC_MAC_MISC, 0, MT7988_ETH_GMAC_MDC_TURBO);
-  GmacRmw (
-    MT7988_ETH_GMAC_PPSC,
-    MT7988_ETH_GMAC_PHY_MDC_CFG_M,
-    (Divider << MT7988_ETH_GMAC_PHY_MDC_CFG_S) & MT7988_ETH_GMAC_PHY_MDC_CFG_M
-    );
-}
-
+//
+// No mtk_eth_mdc_init() here: it programs the MDIO master of the GMAC block,
+// which the switch path never uses, and U-Boot skips it on this board (no
+// mediatek,mdc in the DT). The master of the GSW brings its own divider
+// (PMDC_CFG).
+//
 //
 // PHY-A of the XFI T-PHY and the USXGMII PCS in the USXGMII mode with
 // autonegotiation (mtk_usxgmii_setup_phya_an_10000() of U-Boot, the same
@@ -496,12 +482,14 @@ XmacInit (
 }
 
 /**
-  Clause 22 access to an internal GPHY through the MDIO master of the GSW
-  block (mt7531_mii_rw()).
+  One command of a PHY indirect access control register of the clause 22
+  kind (mt7531_mii_rw()): the master of the GSW block for the internal
+  GPHYs, the one of the GMAC block for the PHYs behind the frame engine.
 **/
 STATIC
 EFI_STATUS
-GswPhyAccess (
+IacAccess (
+  IN UINTN    Iac,
   IN UINT32   Phy,
   IN UINT32   Reg,
   IN BOOLEAN  Write,
@@ -524,7 +512,7 @@ GswPhyAccess (
 
   // The master has to be idle before it takes the next command.
   for (Timeout = 0; Timeout < 10000; Timeout++) {
-    if ((GswRead (MT7988_ETH_GSW_PHY_IAC) & MT7988_ETH_PHY_ACS_ST) == 0) {
+    if ((MmioRead32 (Iac) & MT7988_ETH_PHY_ACS_ST) == 0) {
       break;
     }
 
@@ -536,19 +524,30 @@ GswPhyAccess (
     return EFI_TIMEOUT;
   }
 
-  GswWrite (MT7988_ETH_GSW_PHY_IAC, Value);
+  MmioWrite32 (Iac, Value);
 
   //
-  // The command runs in the clock domain of the switch: a read issued right
-  // after the write still sees the busy bit clear, and the data field holds
-  // the result of the previous access (first board run: PHY IDs read as
-  // 03a2:03a2, writes landed while the master was still busy). Let the
-  // master pick the command up before polling; the kernel reads the bit
-  // through a regmap, which is slow enough by itself.
+  // The register lives in the clock domain of the switch: let the master
+  // pick the command up before the busy bit is polled, as the kernel does
+  // with its 20 us intervals.
   //
   StallUs (MT7988_ETH_MDIO_START_US);
+  // The first odd register: does the master hold the address bit 0?
+  if (!mIacLogged && ((Reg & 1) != 0)) {
+    mIacLogged = TRUE;
+    DEBUG ((
+      DEBUG_INFO,
+      "Mt7988Eth: MDIO 0x%08x phy %u reg 0x%02x: command 0x%08x, reads back 0x%08x\n",
+      Iac,
+      Phy,
+      Reg,
+      Value,
+      MmioRead32 (Iac)
+      ));
+  }
+
   for (Timeout = 0; Timeout < 10000; Timeout++) {
-    if ((GswRead (MT7988_ETH_GSW_PHY_IAC) & MT7988_ETH_PHY_ACS_ST) == 0) {
+    if ((MmioRead32 (Iac) & MT7988_ETH_PHY_ACS_ST) == 0) {
       break;
     }
 
@@ -561,7 +560,7 @@ GswPhyAccess (
   }
 
   if (!Write && (ReadData != NULL)) {
-    *ReadData = GswRead (MT7988_ETH_GSW_PHY_IAC) & MT7988_ETH_PHY_RW_DATA_M;
+    *ReadData = MmioRead32 (Iac) & MT7988_ETH_PHY_RW_DATA_M;
   }
 
   return EFI_SUCCESS;
@@ -574,34 +573,9 @@ PhyRead (
   IN UINT32  Reg
   )
 {
-  UINT32  First = 0xFFFF;
   UINT32  Value = 0xFFFF;
 
-  //
-  // The data field of PHY_IAC lags one transaction behind on this switch:
-  // the fourth board run showed every register returning the value of the
-  // register read before it (PHY IDs 03a2:03a2, BMSR equal to BMCR, LPA
-  // equal to ANAR for all four PHYs). The first transaction updates the
-  // field, the second one returns it. The 5 us after the command and the
-  // busy bit are not the cause (fifth run: same picture), the kernel reads
-  // the field from the very poll that sees the bit clear and gets away
-  // with it.
-  //
-  GswPhyAccess (Phy, Reg, FALSE, 0, &First);
-  GswPhyAccess (Phy, Reg, FALSE, 0, &Value);
-
-  if (!mMdioLagLogged && (First != Value)) {
-    mMdioLagLogged = TRUE;
-    DEBUG ((
-      DEBUG_INFO,
-      "Mt7988Eth: MDIO read lag confirmed: phy %u reg 0x%02x first 0x%04x, second 0x%04x\n",
-      Phy,
-      Reg,
-      First,
-      Value
-      ));
-  }
-
+  IacAccess (MT7988_ETH_GSW_BASE + MT7988_ETH_GSW_PHY_IAC, Phy, Reg, FALSE, 0, &Value);
   return (UINT16)Value;
 }
 
@@ -613,7 +587,7 @@ PhyWrite (
   IN UINT16  Value
   )
 {
-  GswPhyAccess (Phy, Reg, TRUE, Value, NULL);
+  IacAccess (MT7988_ETH_GSW_BASE + MT7988_ETH_GSW_PHY_IAC, Phy, Reg, TRUE, Value, NULL);
 }
 
 /**
@@ -635,6 +609,160 @@ PhySettings (
   PhyWrite (Phy, MT7988_ETH_MTK_PHY_CTL17, Value | MT7988_ETH_MTK_PHY_CTL17_LINKDOWN_PWR_SAVE);
   // Back to page 0: the link is polled there.
   PhyWrite (Phy, MT7988_ETH_MII_MTK_PAGE, 0);
+}
+
+/**
+  Reset of the four internal GPHYs through SYS_CTRL of the switch: the
+  kernel does it right after the reset of the switch core (mt7988_setup()).
+  The bit clears itself; the same register tells when the tables of the
+  switch are ready.
+**/
+STATIC
+VOID
+SwitchPhyReset (
+  VOID
+  )
+{
+  UINTN   Timeout;
+  UINT32  Ctrl;
+
+  // mt7988_setup() of the kernel: the reset of the switch core is followed
+  // by the reset of its internal PHYs; the bit clears itself.
+  GswWrite (MT7988_ETH_GSW_SYS_CTRL, MT7988_ETH_GSW_SYS_CTRL_PHY_RST);
+  for (Timeout = 0; Timeout < 200; Timeout++) {
+    Ctrl = GswRead (MT7988_ETH_GSW_SYS_CTRL);
+    if ((Ctrl & MT7988_ETH_GSW_SYS_CTRL_PHY_RST) == 0) {
+      break;
+    }
+
+    StallUs (1000);
+  }
+
+  DEBUG ((
+    DEBUG_INFO,
+    "Mt7988Eth: PHY reset done after %u ms, SYS_CTRL 0x%08x (tables 0x%x), PMDC_CFG 0x%x, PHY_POLL 0x%08x\n",
+    Timeout,
+    Ctrl,
+    Ctrl & MT7988_ETH_GSW_SYS_CTRL_INIT_DONE,
+    GswRead (MT7988_ETH_GSW_PMDC_CFG),
+    GswRead (MT7988_ETH_GSW_PHY_POLL)
+    ));
+}
+
+/**
+  One look at all four PHYs the first time the served port reports no link:
+  tells the cable from the port assignment in the UART log.
+**/
+STATIC
+VOID
+DumpPhys (
+  IN OUT MT7988_ETH_HW  *Hw
+  )
+{
+  UINT32  Port;
+
+  DEBUG ((
+    DEBUG_INFO,
+    "Mt7988Eth: gsw: PSR 0x%08x, PMSR%u 0x%08x\n",
+    GswRead (MT7988_ETH_GSW_PSR_P3_P0),
+    Hw->SwitchPort,
+    GswRead (MT7988_ETH_GSW_PMSR (Hw->SwitchPort))
+    ));
+
+  for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
+    UINT32  Phy = MT7988_ETH_GSW_PHY_ADDR_BASE + Port;
+
+    // BMSR is latched: the first read gives the old value, keep the second.
+    PhyRead (Phy, MT7988_ETH_MII_BMSR);
+    DEBUG ((
+      DEBUG_INFO,
+      "Mt7988Eth: phy %u%a: bmcr 0x%04x bmsr 0x%04x aneg 0x%04x lpa 0x%04x stat1000 0x%04x\n",
+      Port,
+      (Port == Hw->SwitchPort) ? " (served)" : "",
+      PhyRead (Phy, MT7988_ETH_MII_BMCR),
+      PhyRead (Phy, MT7988_ETH_MII_BMSR),
+      PhyRead (Phy, MT7988_ETH_MII_ADVERTISE),
+      PhyRead (Phy, MT7988_ETH_MII_LPA),
+      PhyRead (Phy, MT7988_ETH_MII_STAT1000)
+      ));
+  }
+}
+
+/**
+  The MDIO master of the switch tried with its other settings until the
+  PHYs answer with their own ID. Sixth board run: with the settings after
+  reset every odd register returned the value of the register below it
+  (ID 03a2:03a2, BMSR equal to BMCR, LPA equal to ANAR) for all four PHYs,
+  while even registers were right; a second read of the same register
+  changed nothing, so it is not a data lag. The master is shared with the
+  EEE polling of the switch and its MDC is programmable: try those, the
+  preamble and a slower MDC, and keep the first setting that works.
+**/
+STATIC
+VOID
+MdioProbe (
+  VOID
+  )
+{
+  STATIC CONST UINT32  mVariants[] = {
+    // PHY_POLL change            PMDC_CFG
+    0,                          0x32,
+    MT7988_ETH_GSW_PHY_POLL_EEE, 0x32,   // EEE polling off
+    MT7988_ETH_GSW_PHY_POLL_PRE_EN, 0x32, // no preamble
+    0,                          0x64,   // MDC 1.25 MHz
+    MT7988_ETH_GSW_PHY_POLL_EEE, 0x64,   // both
+    0,                          0xC8,   // MDC 625 kHz
+  };
+  CONST UINT32  SavedPoll = GswRead (MT7988_ETH_GSW_PHY_POLL);
+  CONST UINT32  SavedPmdc = GswRead (MT7988_ETH_GSW_PMDC_CFG);
+  UINT32        Index;
+  UINT32        Reg;
+  UINT32        Id1;
+  UINT32        Id2;
+  CONST UINT32  Phy = MT7988_ETH_GSW_PHY_ADDR_BASE;
+  CONST UINTN   FeIac = MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_PIAC;
+
+  // The master of the frame engine reaches the internal PHYs on some SoCs
+  // of the family: if it reads the ID here, the GPHYs sit behind it too.
+  Id1 = 0xFFFF;
+  Id2 = 0xFFFF;
+  IacAccess (FeIac, Phy, 0x02, FALSE, 0, &Id1);
+  IacAccess (FeIac, Phy, 0x03, FALSE, 0, &Id2);
+  DEBUG ((DEBUG_INFO, "Mt7988Eth: MDIO master of the frame engine: phy %u ID %04x:%04x\n", Phy, Id1, Id2));
+
+  for (Index = 0; Index < ARRAY_SIZE (mVariants) / 2; Index++) {
+    GswWrite (MT7988_ETH_GSW_PHY_POLL, SavedPoll & ~mVariants[Index * 2]);
+    GswWrite (MT7988_ETH_GSW_PMDC_CFG, mVariants[Index * 2 + 1]);
+
+    Id1 = PhyRead (Phy, 0x02);
+    Id2 = PhyRead (Phy, 0x03);
+    DEBUG ((
+      DEBUG_INFO,
+      "Mt7988Eth: MDIO probe %u (PHY_POLL 0x%08x, PMDC_CFG 0x%x):",
+      Index,
+      GswRead (MT7988_ETH_GSW_PHY_POLL),
+      GswRead (MT7988_ETH_GSW_PMDC_CFG)
+      ));
+    for (Reg = 0; Reg < 8; Reg++) {
+      DEBUG ((DEBUG_INFO, " %u:%04x", Reg, PhyRead (Phy, Reg)));
+    }
+
+    for (Reg = 9; Reg <= 10; Reg++) {
+      DEBUG ((DEBUG_INFO, " %u:%04x", Reg, PhyRead (Phy, Reg)));
+    }
+
+    DEBUG ((DEBUG_INFO, "\n"));
+
+    if ((Id1 == MT7988_ETH_PHY_ID1) && (Id2 == MT7988_ETH_PHY_ID2)) {
+      DEBUG ((DEBUG_INFO, "Mt7988Eth: MDIO: keeping setting %u\n", Index));
+      return;
+    }
+  }
+
+  // Nothing helped: the settings after reset, the register dump above
+  // is what the UART log is for.
+  GswWrite (MT7988_ETH_GSW_PHY_POLL, SavedPoll);
+  GswWrite (MT7988_ETH_GSW_PMDC_CFG, SavedPmdc);
 }
 
 /**
@@ -795,6 +923,8 @@ GswSetup (
     GswRead (MT7988_ETH_GSW_PMCR (Hw->SwitchPort)),
     Hw->SwitchPort
     ));
+
+  MdioProbe ();
 }
 
 /**
@@ -856,37 +986,6 @@ RingInit (
   AdmaWrite (MT7988_ETH_RX_MAX_CNT (0), MT7988_ETH_NUM_RX_DESC);
   AdmaWrite (MT7988_ETH_RX_CRX_IDX (0), MT7988_ETH_NUM_RX_DESC - 1);
   AdmaWrite (MT7988_ETH_ADMA_RST_IDX, MT7988_ETH_ADMA_RST_DTX_IDX0 | MT7988_ETH_ADMA_RST_DRX_IDX0);
-}
-
-/**
-  One look at all four PHYs the first time the served port reports no link:
-  tells the cable from the port assignment in the UART log.
-**/
-STATIC
-VOID
-DumpPhys (
-  IN OUT MT7988_ETH_HW  *Hw
-  )
-{
-  UINT32  Port;
-
-  for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
-    UINT32  Phy = MT7988_ETH_GSW_PHY_ADDR_BASE + Port;
-
-    // BMSR is latched: the first read gives the old value, keep the second.
-    PhyRead (Phy, MT7988_ETH_MII_BMSR);
-    DEBUG ((
-      DEBUG_INFO,
-      "Mt7988Eth: phy %u%a: bmcr 0x%04x bmsr 0x%04x aneg 0x%04x lpa 0x%04x stat1000 0x%04x\n",
-      Port,
-      (Port == Hw->SwitchPort) ? " (served)" : "",
-      PhyRead (Phy, MT7988_ETH_MII_BMCR),
-      PhyRead (Phy, MT7988_ETH_MII_BMSR),
-      PhyRead (Phy, MT7988_ETH_MII_ADVERTISE),
-      PhyRead (Phy, MT7988_ETH_MII_LPA),
-      PhyRead (Phy, MT7988_ETH_MII_STAT1000)
-      ));
-  }
 }
 
 /**
@@ -998,9 +1097,9 @@ Mt7988EthHwPrepare (
 
   EthClocksEnable ();
   FeReset ();
-  MdcInit ();
   XmacInit ();
   SwitchReset ();
+  SwitchPhyReset ();
   GswSetup (Hw);
   RingInit (Hw);
 
