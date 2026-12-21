@@ -9,10 +9,13 @@
   - clocks: the PLL dividers net1pll/net2pll, the TOPCKGEN muxes of NETSYS
     (netsys_2x_sel to net2pll and netsys_gsw_sel to net1pll_d4, as the DT
     assigns them, the others at their reset default) and the ETHSYS gates;
-  - reset of the frame engine, the MACs, WDMA and the PPE engines through
-    ETHSYS_RSTCTRL, with the idle check disabled around it;
+  - reset of the frame engine, the MACs and the PPE engines through
+    ETHSYS_RSTCTRL, with the idle check disabled around it (mtk_hw_reset());
+  - gmac0 is a 10G MAC in front of a USXGMII PCS: U-Boot brings that path
+    up before anything else (mtk_xmac_init: the XFI PLL and the PHY-A of
+    the XFI T-PHY), even though the frames then take the GSW CPU bridge;
   - gmac0: the GDM1 port of the PSE talks to port 6 of the switch through
-    the GSW CPU bridge, the USXGMII MAC is bypassed;
+    the GSW CPU bridge, the USXGMII MAC is bypassed (mt7988_setup());
   - the switch: port matrix (the served port to the CPU, the CPU to the
     served port), the internal GPHYs on MDIO, autonegotiation;
   - ADMA: one TX and one RX ring of 32 descriptors, polled DDONE bits.
@@ -39,7 +42,8 @@
 //
 // The TOPCKGEN muxes of NETSYS, in the order of clk-mt7988-topckgen.c.
 // Parent -1 leaves the reset default, as the kernel does: only the two
-// parents the DT assigns through assigned-clock-parents are selected here.
+// parents the DT assigns through assigned-clock-parents and touch this
+// port are selected here.
 //
 typedef struct {
   UINT8   Cfg;           // number of CLK_CFG_n
@@ -59,9 +63,12 @@ STATIC CONST MT7988_ETH_CLK_MUX  mClockMuxes[] = {
   {  1,  0, 1,  7, MT7988_ETH_CLKMUX_UPDATE0,  4, -1 },   // eth_gmii_sel
   {  1,  8, 3, 15, MT7988_ETH_CLKMUX_UPDATE0,  5, -1 },   // netsys_mcu_sel
   {  1, 16, 3, 23, MT7988_ETH_CLKMUX_UPDATE0,  6, -1 },   // netsys_pao_2x_sel
+  {  8, 24, 1, 31, MT7988_ETH_CLKMUX_UPDATE1,  4,  1 },   // usxgmii_sbus_0_sel: net1pll_d8_d4
+  { 10,  8, 1, 15, MT7988_ETH_CLKMUX_UPDATE1, 10, -1 },   // xfi_phy_0_xtal_sel
   { 11,  8, 1, 15, MT7988_ETH_CLKMUX_UPDATE1, 14, -1 },   // eth_refck_50m_sel
   { 11, 16, 1, 23, MT7988_ETH_CLKMUX_UPDATE1, 15, -1 },   // eth_sys_200m_sel
   { 11, 24, 1, 31, MT7988_ETH_CLKMUX_UPDATE1, 16, -1 },   // eth_sys_sel
+  { 12,  0, 2,  7, MT7988_ETH_CLKMUX_UPDATE1, 17, -1 },   // eth_xgmii_sel
   { 16, 24, 1, 31, MT7988_ETH_CLKMUX_UPDATE2,  5, -1 },   // netsys_sync_250m_sel
   { 17, 16, 1, 23, MT7988_ETH_CLKMUX_UPDATE2,  8, -1 },   // netsys_ppefb_250m_sel
   { 17, 24, 2, 31, MT7988_ETH_CLKMUX_UPDATE2,  9, -1 },   // netsys_warp_sel
@@ -276,23 +283,33 @@ EthClocksEnable (
     }
   }
 
-  // ETHSYS gates: inverted too, a set bit stops the clock.
+  // ETHSYS gates: a set bit RUNS the clock here, unlike INFRACFG and the
+  // gates of the TOPCKGEN muxes above (mtk_clk_gate_ops_no_setclr_inv).
   MmioWrite32 (
     MT7988_ETH_ETHSYS_BASE + MT7988_ETH_ETHSYS_CLKCFG1,
-    MmioRead32 (MT7988_ETH_ETHSYS_BASE + MT7988_ETH_ETHSYS_CLKCFG1) & ~MT7988_ETH_CLK_EN_ALL
+    MmioRead32 (MT7988_ETH_ETHSYS_BASE + MT7988_ETH_ETHSYS_CLKCFG1) | MT7988_ETH_CLK_EN_ALL
+    );
+
+  // The same kind of gates in ETHWARP: the kernel enables the WOCPU clocks
+  // together with the clocks of the frame engine.
+  MmioWrite32 (
+    MT7988_ETH_ETHWARP_BASE + MT7988_ETH_ETHWARP_CLKCFG,
+    MmioRead32 (MT7988_ETH_ETHWARP_BASE + MT7988_ETH_ETHWARP_CLKCFG) | MT7988_ETH_ETHWARP_CLK_WOCPU
     );
 
   DEBUG ((
     DEBUG_INFO,
-    "Mt7988Eth: clocks: CLKCFG1 gated 0x%x, CLK_CFG_0 0x%08x, CLK_CFG_11 0x%08x\n",
+    "Mt7988Eth: clocks: CLKCFG1 0x%08x (stopped 0x%x), CLK_CFG_0 0x%08x, CLK_CFG_8 0x%08x, CLK_CFG_11 0x%08x\n",
     MmioRead32 (MT7988_ETH_ETHSYS_BASE + MT7988_ETH_ETHSYS_CLKCFG1),
+    ~MmioRead32 (MT7988_ETH_ETHSYS_BASE + MT7988_ETH_ETHSYS_CLKCFG1) & MT7988_ETH_CLK_EN_ALL,
     MmioRead32 (MT7988_ETH_TOPCKGEN_BASE + 0x10 * 0),
+    MmioRead32 (MT7988_ETH_TOPCKGEN_BASE + 0x10 * 8),
     MmioRead32 (MT7988_ETH_TOPCKGEN_BASE + 0x10 * 11)
     ));
 }
 
 /**
-  Reset of the frame engine, the MACs, WDMA and the PPE engines. The idle
+  Reset of the frame engine, the MACs and the upper PPE engines. The idle
   check of the FE reset has to be off while the reset is asserted, the
   kernel puts its default back afterwards (mtk_hw_reset()).
 **/
@@ -302,10 +319,7 @@ FeReset (
   VOID
   )
 {
-  CONST UINT32  Mask = MT7988_ETH_RSTCTRL_ETH | MT7988_ETH_RSTCTRL_FE | \
-                       MT7988_ETH_RSTCTRL_WDMA0 | MT7988_ETH_RSTCTRL_WDMA1 | \
-                       MT7988_ETH_RSTCTRL_WDMA2 | MT7988_ETH_RSTCTRL_PPE0 | \
-                       MT7988_ETH_RSTCTRL_PPE1 | MT7988_ETH_RSTCTRL_PPE2;
+  CONST UINT32  Mask = MT7988_ETH_RSTCTRL_MASK;
 
   MmioWrite32 (MT7988_ETH_ETHSYS_BASE + MT7988_ETH_ETHSYS_FE_RST_CHK_IDLE_EN, 0);
   EthsysRmw (MT7988_ETH_ETHSYS_RSTCTRL, 0, Mask);
@@ -317,6 +331,12 @@ FeReset (
     MT7988_ETH_FE_RST_CHK_IDLE_DEFAULT
     );
   FeRmw (MT7988_ETH_FE_GLO_MISC, 0, MT7988_ETH_PDMA_VER_V2);
+  DEBUG ((
+    DEBUG_INFO,
+    "Mt7988Eth: FE reset: RSTCTRL 0x%08x, FE_GLO_MISC 0x%08x\n",
+    MmioRead32 (MT7988_ETH_ETHSYS_BASE + MT7988_ETH_ETHSYS_RSTCTRL),
+    MmioRead32 (MT7988_ETH_FE_BASE + MT7988_ETH_FE_GLO_MISC)
+    ));
 }
 
 /**
@@ -337,6 +357,140 @@ MdcInit (
     MT7988_ETH_GMAC_PHY_MDC_CFG_M,
     (Divider << MT7988_ETH_GMAC_PHY_MDC_CFG_S) & MT7988_ETH_GMAC_PHY_MDC_CFG_M
     );
+}
+
+//
+// PHY-A of the XFI T-PHY and the USXGMII PCS in the USXGMII mode with
+// autonegotiation (mtk_usxgmii_setup_phya_an_10000() of U-Boot, the same
+// values as mtk_xfi_tphy_setup() for USXGMII in the kernel): the untimed
+// writes as a table, the delays of the release sequence ride on the
+// entries after which they run (the 1020 ns of U-Boot become 2 us).
+//
+typedef struct {
+  UINT16  Offset;
+  UINT32  Value;
+  UINT16  DelayUs;   // wait after the write, 0 = none
+} MT7988_ETH_REG_WRITE;
+
+STATIC CONST MT7988_ETH_REG_WRITE  mUsxgmiiAn10000[] = {
+  { 0x810, 0x000FFE6D,    0 },
+  { 0x818, 0x07B1EC7B,    0 },
+  { 0x80C, 0x30000000,    2 },
+  { 0x80C, 0x10000000,    2 },
+  { 0x80C, 0x00000000,    0 },
+};
+
+STATIC CONST MT7988_ETH_REG_WRITE  mXfiPhyaAn10000[] = {
+  { 0x9024, 0x00C9071C,    0 },
+  { 0x2020, 0xAA8585AA,    0 },
+  { 0x2030, 0x0C020707,    0 },
+  { 0x2034, 0x0E050F0F,    0 },
+  { 0x2040, 0x00140032,    0 },
+  { 0x50F0, 0x00C014AA,    0 },
+  { 0x50E0, 0x3777C12B,    0 },
+  { 0x506C, 0x005F9CFF,    0 },
+  { 0x5070, 0x9D9DFAFA,    0 },
+  { 0x5074, 0x27273F3F,    0 },
+  { 0x5078, 0xA7883C68,    0 },
+  { 0x507C, 0x11661166,    0 },
+  { 0x5080, 0x0E000AAF,    0 },
+  { 0x5084, 0x08080D0D,    0 },
+  { 0x5088, 0x02030909,    0 },
+  { 0x50E4, 0x0C0C0000,    0 },
+  { 0x50E8, 0x04040000,    0 },
+  { 0x50EC, 0x0F0F0C06,    0 },
+  { 0x50A8, 0x506E8C8C,    0 },
+  { 0x6004, 0x18190000,    0 },
+  { 0x00F8, 0x01423342,    0 },
+  { 0x00F4, 0x80201F20,    0 },
+  { 0x0030, 0x00050C00,    0 },
+  { 0x0070, 0x02002800,    2 },
+  { 0x30B0, 0x00000020,    0 },
+  { 0x3028, 0x00008A01,    0 },
+  { 0x302C, 0x0000A884,    0 },
+  { 0x3024, 0x00083002,    0 },
+  { 0x3010, 0x00022220,    0 },
+  { 0x5064, 0x0F020A01,    0 },
+  { 0x50B4, 0x06100600,    0 },
+  { 0x3048, 0x40704000,    0 },
+  { 0x3050, 0xA8000000,    0 },
+  { 0x3054, 0x000000AA,    0 },
+  { 0x306C, 0x00000F00,    0 },
+  { 0xA060, 0x00040000,    0 },
+  { 0x90D0, 0x00000001,    0 },
+  { 0x0070, 0x0200E800,  150 },
+  { 0x0070, 0x0200C111,    2 },
+  { 0x0070, 0x0200C101,   15 },
+  { 0x0070, 0x0202C111,    2 },
+  { 0x0070, 0x0202C101,  100 },
+  { 0x30B0, 0x00000030,    0 },
+  { 0x00F4, 0x80201F00,    0 },
+  { 0x3040, 0x30000000,  400 },
+};
+
+STATIC
+VOID
+RegTableWrite (
+  IN UINT32                      Base,
+  IN CONST MT7988_ETH_REG_WRITE  *Table,
+  IN UINTN                       Count
+  )
+{
+  UINTN  Index;
+
+  for (Index = 0; Index < Count; Index++) {
+    MmioWrite32 (Base + Table[Index].Offset, Table[Index].Value);
+    if (Table[Index].DelayUs != 0) {
+      StallUs (Table[Index].DelayUs);
+    }
+  }
+}
+
+/**
+  The 10G path of gmac0 (mtk_xmac_init() of U-Boot for phy-mode usxgmii,
+  which the DT of the board gives gmac0): the XFI PLL, the USXGMII PCS and
+  the PHY-A of the XFI T-PHY, then the MAC mode. gmac0 has no TOPRGU reset
+  of its own, the USXGMII reset of U-Boot is the 10 ms wait after the PLL
+  for it. No frame goes through the SerDes afterwards, the switch bridge
+  below replaces that path; the kernel leaves this part to the bootloader.
+**/
+STATIC
+VOID
+XmacInit (
+  VOID
+  )
+{
+  // The workaround for the TCL issue of the PLL first, then the PLL itself.
+  MmioWrite32 (
+    MT7988_ETH_XFI_PLL_BASE + MT7988_ETH_XFI_PLL_ANA_GLB8,
+    MT7988_ETH_RG_XFI_PLL_ANA_SWWA
+    );
+  MmioWrite32 (
+    MT7988_ETH_XFI_PLL_BASE + MT7988_ETH_XFI_PLL_DIG_GLB8,
+    MmioRead32 (MT7988_ETH_XFI_PLL_BASE + MT7988_ETH_XFI_PLL_DIG_GLB8) | MT7988_ETH_RG_XFI_PLL_EN
+    );
+  StallUs (10000);
+
+  RegTableWrite (MT7988_ETH_USXGMII0_BASE, mUsxgmiiAn10000, ARRAY_SIZE (mUsxgmiiAn10000));
+  RegTableWrite (MT7988_ETH_XFI_PEXTP0_BASE, mXfiPhyaAn10000, ARRAY_SIZE (mXfiPhyaAn10000));
+
+  // The MAC mode: GE mode 0, the XGMAC link not forced, the MAC itself off.
+  EthsysRmw (
+    MT7988_ETH_ETHSYS_SYSCFG1,
+    MT7988_ETH_SYSCFG1_GE_MODE_M << MT7988_ETH_SYSCFG1_GE_MODE_S (0),
+    0
+    );
+  GmacRmw (MT7988_ETH_GMAC_XGMAC_STS, MT7988_ETH_GMAC_P1_FORCE_LINK, 0);
+  MmioWrite32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_PORT_MCR (0), MT7988_ETH_GMAC_MCR_FORCE_MODE);
+
+  DEBUG ((
+    DEBUG_INFO,
+    "Mt7988Eth: xmac: XFI_PLL DIG 0x%08x, USXGMII 0x80C 0x%08x, XFI_TPHY 0x70 0x%08x, XGMAC_STS 0x%08x\n",
+    MmioRead32 (MT7988_ETH_XFI_PLL_BASE + MT7988_ETH_XFI_PLL_DIG_GLB8),
+    MmioRead32 (MT7988_ETH_USXGMII0_BASE + 0x80C),
+    MmioRead32 (MT7988_ETH_XFI_PEXTP0_BASE + 0x0070),
+    MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_XGMAC_STS)
+    ));
 }
 
 /**
@@ -434,18 +588,15 @@ PhySettings (
 }
 
 /**
-  gmac0 and the switch: the GSW CPU bridge path of mt7988_setup().
+  Global reset of the switch core (mtk_switch_init() with mediatek,mcm):
+  the reset sits in ETHWARP, U-Boot waits 1 ms and then 50 ms.
 **/
 STATIC
 VOID
-GswSetup (
-  IN OUT MT7988_ETH_HW  *Hw
+SwitchReset (
+  VOID
   )
 {
-  UINT32  Port;
-  UINT32  Pmcr;
-
-  // The switch core comes out of its reset on the ETHWARP block.
   MmioWrite32 (
     MT7988_ETH_ETHWARP_BASE + MT7988_ETH_ETHWARP_RSTCTRL,
     MmioRead32 (MT7988_ETH_ETHWARP_BASE + MT7988_ETH_ETHWARP_RSTCTRL) | MT7988_ETH_ETHWARP_RST_SWITCH
@@ -456,14 +607,51 @@ GswSetup (
     MmioRead32 (MT7988_ETH_ETHWARP_BASE + MT7988_ETH_ETHWARP_RSTCTRL) & ~MT7988_ETH_ETHWARP_RST_SWITCH
     );
   StallUs (50000);
+  DEBUG ((
+    DEBUG_INFO,
+    "Mt7988Eth: switch reset done, ETHWARP_RSTCTRL 0x%08x\n",
+    MmioRead32 (MT7988_ETH_ETHWARP_BASE + MT7988_ETH_ETHWARP_RSTCTRL)
+    ));
+}
 
-  // gmac0: GE mode 0 and the MAC itself off, GDM1 talks to the switch.
-  EthsysRmw (
-    MT7988_ETH_ETHSYS_SYSCFG1,
-    MT7988_ETH_SYSCFG1_GE_MODE_M << MT7988_ETH_SYSCFG1_GE_MODE_S (0),
-    0
-    );
-  MmioWrite32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_PORT_MCR (0), MT7988_ETH_GMAC_MCR_FORCE_MODE);
+STATIC
+VOID
+PhyPower (
+  IN UINT32   Phy,
+  IN BOOLEAN  On
+  )
+{
+  UINT16  Bmcr = PhyRead (Phy, MT7988_ETH_MII_BMCR);
+
+  if (On) {
+    Bmcr &= (UINT16)~MT7988_ETH_BMCR_POWER_DOWN;
+  } else {
+    Bmcr |= MT7988_ETH_BMCR_POWER_DOWN;
+  }
+
+  PhyWrite (Phy, MT7988_ETH_MII_BMCR, Bmcr);
+}
+
+/**
+  gmac0 and the switch: the GSW CPU bridge path of mt7988_setup(), in the
+  order of U-Boot: the PHYs off, the bridge, the CPU port kept down, the
+  port matrix, the PHYs on and tweaked.
+**/
+STATIC
+VOID
+GswSetup (
+  IN OUT MT7988_ETH_HW  *Hw
+  )
+{
+  UINT32  Port;
+  UINT32  Pmcr;
+
+  for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
+    PhyPower (MT7988_ETH_GSW_PHY_ADDR_BASE + Port, FALSE);
+  }
+
+  // gmac0: GDM1 talks to the switch over the CPU bridge (the USXGMII PCS
+  // is bypassed), the XGMAC link is forced, the bridge IPG is 0xB.
   FeRmw (MT7988_ETH_PSE_NO_DROP_CFG, 0, MT7988_ETH_PSE_NO_DROP_GDM1);
   GmacRmw (MT7988_ETH_GMAC_MAC_MISC, 0, MT7988_ETH_GMAC_GDM1_GSW_BRIDGE);
   GmacRmw (MT7988_ETH_GMAC_XGMAC_STS, 0, MT7988_ETH_GMAC_P1_FORCE_LINK);
@@ -473,9 +661,12 @@ GswSetup (
     (0xB << MT7988_ETH_GMAC_GSWTX_IPG_S) | (0xB << MT7988_ETH_GMAC_GSWRX_IPG_S)
     );
 
-  // Port matrix (mt753x_port_isolation()): the served port forwards to the
-  // CPU port only, the CPU port to the served port only, the other ports
-  // nowhere. Every port is an untagged user port.
+  // The CPU port is kept down until the DMA runs.
+  GswWrite (MT7988_ETH_GSW_PMCR (MT7988_ETH_GSW_CPU_PORT), MT7988_ETH_PMCR_FORCE_LNK_EN);
+
+  // Port matrix (mt753x_port_isolation(), tighter than U-Boot): the served
+  // port forwards to the CPU port only, the CPU port to the served port
+  // only, the other ports nowhere. Every port is an untagged user port.
   for (Port = 0; Port < MT7988_ETH_GSW_NUM_PORTS; Port++) {
     UINT32  Matrix = 0;
 
@@ -493,22 +684,17 @@ GswSetup (
       );
   }
 
-  // The CPU port is kept down until the DMA runs.
-  GswWrite (MT7988_ETH_GSW_PMCR (MT7988_ETH_GSW_CPU_PORT), MT7988_ETH_PMCR_FORCE_LNK_EN);
-
   // The user port follows its PHY, forced down until the link is up.
   Pmcr = GswRead (MT7988_ETH_GSW_PMCR (Hw->SwitchPort));
   Pmcr = (Pmcr & ~MT7988_ETH_PORT_PMCR_MASK) | MT7988_ETH_PORT_PMCR_OFF;
   GswWrite (MT7988_ETH_GSW_PMCR (Hw->SwitchPort), Pmcr);
 
-  // Internal GPHYs: up and tweaked, autonegotiation restarted on the served
-  // port (registers 9 and 4 with everything the GPHY can do).
+  // Internal GPHYs: on and tweaked (mt7988_phy_setting()), then on the
+  // served port autonegotiation with everything the GPHY can do.
   for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
     UINT32  Phy = MT7988_ETH_GSW_PHY_ADDR_BASE + Port;
-    UINT16  Value;
 
-    Value = PhyRead (Phy, MT7988_ETH_MII_BMCR);
-    PhyWrite (Phy, MT7988_ETH_MII_BMCR, Value & ~MT7988_ETH_BMCR_POWER_DOWN);
+    PhyPower (Phy, TRUE);
     PhySettings (Phy);
     DEBUG ((
       DEBUG_INFO,
@@ -543,8 +729,10 @@ GswSetup (
 
   DEBUG ((
     DEBUG_INFO,
-    "Mt7988Eth: gsw reset 0x%x, PCR%u 0x%08x, PMCR%u 0x%08x, serving switch port %u\n",
-    MmioRead32 (MT7988_ETH_ETHWARP_BASE + MT7988_ETH_ETHWARP_RSTCTRL),
+    "Mt7988Eth: gsw: MAC_MISC 0x%08x, XGMAC_STS 0x%08x, GSW_CFG 0x%08x, PCR%u 0x%08x, PMCR%u 0x%08x, serving switch port %u\n",
+    MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_MAC_MISC),
+    MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_XGMAC_STS),
+    MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_GSW_CFG),
     MT7988_ETH_GSW_CPU_PORT,
     GswRead (MT7988_ETH_GSW_PCR (MT7988_ETH_GSW_CPU_PORT)),
     Hw->SwitchPort,
@@ -724,6 +912,8 @@ Mt7988EthHwPrepare (
   EthClocksEnable ();
   FeReset ();
   MdcInit ();
+  XmacInit ();
+  SwitchReset ();
   GswSetup (Hw);
   RingInit (Hw);
 

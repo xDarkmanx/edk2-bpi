@@ -38,12 +38,20 @@
 #define MT7988_ETH_ETHSYS_BASE    0x15000000
 #define MT7988_ETH_ETHWARP_BASE   0x15031000
 #define MT7988_ETH_GSW_BASE       0x15020000
+// gmac0 in front of the switch: USXGMII PCS, XFI T-PHY and XFI PLL of port 0
+#define MT7988_ETH_USXGMII0_BASE    0x10080000
+#define MT7988_ETH_XFI_PEXTP0_BASE  0x11F20000
+#define MT7988_ETH_XFI_PLL_BASE     0x11F40000
 #define MT7988_ETH_TOPCKGEN_BASE  0x1001B000
 #define MT7988_ETH_APMIXED_BASE   0x1001E000
 
 //
-// ETHSYS (0x15000000): clock gates and resets of NETSYS. The gates are
-// inverted like INFRACFG: a set bit stops the clock, writing 0 starts it.
+// ETHSYS (0x15000000): clock gates and resets of NETSYS. The gates are a
+// plain register where a SET bit runs the clock (clk-mt7988-eth.c:
+// mtk_clk_gate_ops_no_setclr_inv, U-Boot: CLK_GATE_NO_SETCLR_INV). The
+// first board run cleared them "like INFRACFG" and the first access to the
+// frame engine stalled the bus for good. The ETHWARP gates at 0x14 (the
+// WOCPU cores, bits 13..15) behave the same way.
 //
 #define MT7988_ETH_ETHSYS_FE_RST_CHK_IDLE_EN  0x28
 #define MT7988_ETH_ETHSYS_CLKCFG1             0x30
@@ -51,6 +59,8 @@
 #define MT7988_ETH_ETHSYS_SYSCFG1             0x14
 #define MT7988_ETH_SYSCFG1_GE_MODE_S(n)       (12 + ((n) * 2))
 #define MT7988_ETH_SYSCFG1_GE_MODE_M          0x3
+#define MT7988_ETH_ETHWARP_CLKCFG             0x14
+#define MT7988_ETH_ETHWARP_CLK_WOCPU          (BIT13 | BIT14 | BIT15)
 
 #define MT7988_ETH_CLK_EN_XGP1       BIT0
 #define MT7988_ETH_CLK_EN_XGP2       BIT1
@@ -66,21 +76,32 @@
    MT7988_ETH_CLK_EN_FE | MT7988_ETH_CLK_EN_GP2 | MT7988_ETH_CLK_EN_GP1 |    \
    MT7988_ETH_CLK_EN_GP3 | MT7988_ETH_CLK_EN_ESW | MT7988_ETH_CLK_EN_CRYPT0)
 
+// The engines mtk_hw_reset() of the kernel resets: the frame engine, the
+// MACs and the two upper PPE engines
 #define MT7988_ETH_RSTCTRL_FE         BIT6
 #define MT7988_ETH_RSTCTRL_ETH        BIT23
-#define MT7988_ETH_RSTCTRL_WDMA0      BIT24
-#define MT7988_ETH_RSTCTRL_WDMA1      BIT25
-#define MT7988_ETH_RSTCTRL_WDMA2      BIT26
-#define MT7988_ETH_RSTCTRL_PPE0       BIT29
-#define MT7988_ETH_RSTCTRL_PPE1       BIT30
-#define MT7988_ETH_RSTCTRL_PPE2       BIT31
-#define MT7988_ETH_FE_RST_CHK_IDLE_DEFAULT  0x6F8FF
+#define MT7988_ETH_RSTCTRL_PPE0       BIT30
+#define MT7988_ETH_RSTCTRL_PPE1       BIT31
+#define MT7988_ETH_RSTCTRL_MASK       \
+  (MT7988_ETH_RSTCTRL_FE | MT7988_ETH_RSTCTRL_ETH | \
+   MT7988_ETH_RSTCTRL_PPE0 | MT7988_ETH_RSTCTRL_PPE1)
+#define MT7988_ETH_FE_RST_CHK_IDLE_DEFAULT  0x3FFFFFF
 
 //
 // ETHWARP (0x15031000): the switch core sits behind this reset
 //
 #define MT7988_ETH_ETHWARP_RSTCTRL     0x08
 #define MT7988_ETH_ETHWARP_RST_SWITCH  BIT9
+
+//
+// XFI PLL (0x11F40000): clk-mt7988-xfipll.c, the gate is bit 31 of the
+// digital block, set = running
+//
+#define MT7988_ETH_XFI_PLL_DIG_GLB8      0x008
+#define MT7988_ETH_RG_XFI_PLL_EN         BIT31
+// Software workaround for the TCL issue of the USXGMII PLL
+#define MT7988_ETH_XFI_PLL_ANA_GLB8      0x108
+#define MT7988_ETH_RG_XFI_PLL_ANA_SWWA   0x02283248
 
 //
 // TOPCKGEN (0x1001B000): CLK_CFG_n at n * 0x10, each with set (+4), clr (+8)
