@@ -86,9 +86,13 @@
   #
   # Ethernet: gmac0 as a simple network protocol device, then the IPv4
   # stack for HTTP boot (module list follows the NETWORK_* switches of
-  # MediaTek.dsc.inc).
+  # MediaTek.dsc.inc). RngDxe and Hash2DxeCrypto have to be dispatched
+  # before the stack: DxeNetLib depends on the EFI RNG protocol, TcpDxe on
+  # the hash service binding protocol.
   #
   INF Silicon/MediaTek/MT7988/Drivers/Mt7988EthDxe/Mt7988EthDxe.inf
+  INF  SecurityPkg/RandomNumberGenerator/RngDxe/RngDxe.inf
+  INF  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf
 !include NetworkPkg/Network.fdf.inc
 
   #

@@ -167,6 +167,20 @@
   GptLib|MdeModulePkg/Library/GptLib/GptLib.inf
   ArmTransferListLib|ArmPkg/Library/ArmTransferListLib/ArmTransferListLib.inf
   TimerLib|ArmPkg/Library/ArmArchTimerLib/ArmArchTimerLib.inf
+  #
+  # Protocols the network stack of NetworkPkg insists on: DxeNetLib has the
+  # EFI RNG protocol in its [Depex] and TcpDxe does not start without the
+  # hash service binding protocol ("Platform is expected to publish the
+  # hash service binding protocol to support TCP"). RngDxe and
+  # Hash2DxeCrypto provide them. The Cortex-A73 has no FEAT_RNG, so the
+  # random numbers come from the timer through BaseRngLibTimerLib (and from
+  # the TRNG firmware interface, should BL31 offer one); SHA-384/512 of the
+  # hash protocol are the reason for OpenSSL.
+  #
+  RngLib|MdeModulePkg/Library/BaseRngLibTimerLib/BaseRngLibTimerLib.inf
+  OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibCrypto.inf
+  IntrinsicLib|CryptoPkg/Library/IntrinsicLib/IntrinsicLib.inf
+  BaseCryptLib|CryptoPkg/Library/BaseCryptLib/BaseCryptLib.inf
 
   # UART: generic 16550 over MMIO with a 32-bit register stride (MTK HSUART)
   SerialPortLib|MdeModulePkg/Library/BaseSerialPortLib16550/BaseSerialPortLib16550.inf
@@ -570,9 +584,12 @@
   #
   # Ethernet: gmac0 behind the built-in switch as a simple network protocol
   # device. The IPv4 stack on top of it (MNP, ARP, DHCP, UDP, TCP, DNS, HTTP,
-  # HTTP boot) is included from NetworkPkg/Network.dsc.inc above.
+  # HTTP boot) is included from NetworkPkg/Network.dsc.inc above; the two
+  # protocols it insists on come first (see the libraries above).
   #
   Silicon/MediaTek/MT7988/Drivers/Mt7988EthDxe/Mt7988EthDxe.inf
+  SecurityPkg/RandomNumberGenerator/RngDxe/RngDxe.inf
+  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf
 
   #
   # PCIe: pcie3 (M.2 key-M, NVMe). The generic PCI stack on top of the root

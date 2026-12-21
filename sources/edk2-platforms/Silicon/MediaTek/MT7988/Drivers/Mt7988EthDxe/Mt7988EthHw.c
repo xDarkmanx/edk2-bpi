@@ -101,6 +101,7 @@ STATIC CONST MT7988_ETH_CLK_MUX  mClockMuxes[] = {
   (MT7988_ETH_PMCR_FORCE_ALL | MT7988_ETH_PMCR_TX_EN | MT7988_ETH_PMCR_RX_EN)
 
 STATIC BOOLEAN  mRxLogged;
+STATIC BOOLEAN  mPhysDumped;
 
 STATIC
 VOID
@@ -832,6 +833,37 @@ RingInit (
 }
 
 /**
+  One look at all four PHYs the first time the served port reports no link:
+  tells the cable from the port assignment in the UART log.
+**/
+STATIC
+VOID
+DumpPhys (
+  IN OUT MT7988_ETH_HW  *Hw
+  )
+{
+  UINT32  Port;
+
+  for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
+    UINT32  Phy = MT7988_ETH_GSW_PHY_ADDR_BASE + Port;
+
+    // BMSR is latched: the first read gives the old value, keep the second.
+    PhyRead (Phy, MT7988_ETH_MII_BMSR);
+    DEBUG ((
+      DEBUG_INFO,
+      "Mt7988Eth: phy %u%a: bmcr 0x%04x bmsr 0x%04x aneg 0x%04x lpa 0x%04x stat1000 0x%04x\n",
+      Port,
+      (Port == Hw->SwitchPort) ? " (served)" : "",
+      PhyRead (Phy, MT7988_ETH_MII_BMCR),
+      PhyRead (Phy, MT7988_ETH_MII_BMSR),
+      PhyRead (Phy, MT7988_ETH_MII_ADVERTISE),
+      PhyRead (Phy, MT7988_ETH_MII_LPA),
+      PhyRead (Phy, MT7988_ETH_MII_STAT1000)
+      ));
+  }
+}
+
+/**
   Configure the user port MAC for the link the PHY negotiated
   (mt753x_phylink_mac_link_up()).
 **/
@@ -1106,6 +1138,11 @@ Mt7988EthHwLinkUpdate (
 
   Up = PhyLinkResolve (Hw, &Speed, &FullDuplex);
   if (!Up) {
+    if (!mPhysDumped) {
+      mPhysDumped = TRUE;
+      DumpPhys (Hw);
+    }
+
     if (Hw->LinkSpeed != 0) {
       DEBUG ((DEBUG_INFO, "Mt7988Eth: port %u link down\n", Hw->SwitchPort));
       Hw->LinkSpeed      = 0;
