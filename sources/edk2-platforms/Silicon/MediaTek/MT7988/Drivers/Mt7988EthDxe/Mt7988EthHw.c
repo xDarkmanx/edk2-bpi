@@ -520,8 +520,31 @@ GswPhyAccess (
     Value |= WriteData & MT7988_ETH_PHY_RW_DATA_M;
   }
 
+  // The master has to be idle before it takes the next command.
+  for (Timeout = 0; Timeout < 10000; Timeout++) {
+    if ((GswRead (MT7988_ETH_GSW_PHY_IAC) & MT7988_ETH_PHY_ACS_ST) == 0) {
+      break;
+    }
+
+    StallUs (10);
+  }
+
+  if (Timeout == 10000) {
+    DEBUG ((DEBUG_ERROR, "Mt7988Eth: MDIO master busy, phy %u reg 0x%02x not %sa\n", Phy, Reg, Write ? "written" : "read"));
+    return EFI_TIMEOUT;
+  }
+
   GswWrite (MT7988_ETH_GSW_PHY_IAC, Value);
 
+  //
+  // The command runs in the clock domain of the switch: a read issued right
+  // after the write still sees the busy bit clear, and the data field holds
+  // the result of the previous access (first board run: PHY IDs read as
+  // 03a2:03a2, writes landed while the master was still busy). Let the
+  // master pick the command up before polling; the kernel reads the bit
+  // through a regmap, which is slow enough by itself.
+  //
+  StallUs (MT7988_ETH_MDIO_START_US);
   for (Timeout = 0; Timeout < 10000; Timeout++) {
     if ((GswRead (MT7988_ETH_GSW_PHY_IAC) & MT7988_ETH_PHY_ACS_ST) == 0) {
       break;
@@ -693,16 +716,22 @@ GswSetup (
   // served port autonegotiation with everything the GPHY can do.
   for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
     UINT32  Phy = MT7988_ETH_GSW_PHY_ADDR_BASE + Port;
+    UINT32  Id1;
+    UINT32  Id2;
+    UINT32  Bmcr;
 
     PhyPower (Phy, TRUE);
     PhySettings (Phy);
+    Id1  = PhyRead (Phy, 0x02);
+    Id2  = PhyRead (Phy, 0x03);
+    Bmcr = PhyRead (Phy, MT7988_ETH_MII_BMCR);
     DEBUG ((
       DEBUG_INFO,
       "Mt7988Eth: gsw phy %u id %04x:%04x bmcr 0x%04x\n",
       Port,
-      PhyRead (Phy, 0x02),
-      PhyRead (Phy, 0x03),
-      PhyRead (Phy, MT7988_ETH_MII_BMCR)
+      Id1,
+      Id2,
+      Bmcr
       ));
   }
 

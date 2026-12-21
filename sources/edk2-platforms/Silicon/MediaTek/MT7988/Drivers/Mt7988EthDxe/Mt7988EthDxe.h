@@ -263,6 +263,8 @@
 #define MT7988_ETH_PHY_ST_C22         1
 #define MT7988_ETH_MDC_MAX_FREQ       25000000
 #define MT7988_ETH_MDC_FREQ           2500000
+// The busy bit of the MDIO master of the switch lags behind the command
+#define MT7988_ETH_MDIO_START_US      5
 
 //
 // MII registers and bits (IEEE 802.3 clause 22) plus the page select of
