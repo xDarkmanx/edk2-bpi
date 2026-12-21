@@ -97,7 +97,7 @@ STATIC BOOLEAN  mRxLogged;
 
 STATIC
 VOID
-Stall (
+StallUs (
   IN UINTN  Microseconds
   )
 {
@@ -267,7 +267,7 @@ EthClocksEnable (
           break;
         }
 
-        Stall (10);
+        StallUs (10);
       }
 
       if (Timeout == 1000) {
@@ -309,9 +309,9 @@ FeReset (
 
   MmioWrite32 (MT7988_ETH_ETHSYS_BASE + MT7988_ETH_ETHSYS_FE_RST_CHK_IDLE_EN, 0);
   EthsysRmw (MT7988_ETH_ETHSYS_RSTCTRL, 0, Mask);
-  Stall (1000);
+  StallUs (1000);
   EthsysRmw (MT7988_ETH_ETHSYS_RSTCTRL, Mask, 0);
-  Stall (10000);
+  StallUs (10000);
   MmioWrite32 (
     MT7988_ETH_ETHSYS_BASE + MT7988_ETH_ETHSYS_FE_RST_CHK_IDLE_EN,
     MT7988_ETH_FE_RST_CHK_IDLE_DEFAULT
@@ -373,7 +373,7 @@ GswPhyAccess (
       break;
     }
 
-    Stall (10);
+    StallUs (10);
   }
 
   if (Timeout == 10000) {
@@ -450,12 +450,12 @@ GswSetup (
     MT7988_ETH_ETHWARP_BASE + MT7988_ETH_ETHWARP_RSTCTRL,
     MmioRead32 (MT7988_ETH_ETHWARP_BASE + MT7988_ETH_ETHWARP_RSTCTRL) | MT7988_ETH_ETHWARP_RST_SWITCH
     );
-  Stall (1000);
+  StallUs (1000);
   MmioWrite32 (
     MT7988_ETH_ETHWARP_BASE + MT7988_ETH_ETHWARP_RSTCTRL,
     MmioRead32 (MT7988_ETH_ETHWARP_BASE + MT7988_ETH_ETHWARP_RSTCTRL) & ~MT7988_ETH_ETHWARP_RST_SWITCH
     );
-  Stall (50000);
+  StallUs (50000);
 
   // gmac0: GE mode 0 and the MAC itself off, GDM1 talks to the switch.
   EthsysRmw (
@@ -565,7 +565,7 @@ RingInit (
   UINTN  Index;
 
   AdmaRmw (MT7988_ETH_ADMA_GLO_CFG, ~MT7988_ETH_ADMA_GLO_HW_MASK, 0);
-  Stall (500);
+  StallUs (500);
 
   ZeroMem (Hw->TxDesc, sizeof (MT7988_ETH_DMA_DESC) * MT7988_ETH_NUM_TX_DESC);
   ZeroMem (Hw->RxDesc, sizeof (MT7988_ETH_DMA_DESC) * MT7988_ETH_NUM_RX_DESC);
@@ -742,7 +742,7 @@ Mt7988EthHwStart (
   Gdma1Write (MT7988_ETH_GDMA_EG_CTRL, MT7988_ETH_GDMA_CPU_BRIDGE_EN);
   MmioWrite32 (MT7988_ETH_GDMA2_BASE + MT7988_ETH_GDMA_IG_CTRL, MT7988_ETH_GDMA_FWD_DISCARD);
   MmioWrite32 (MT7988_ETH_GDMA3_BASE + MT7988_ETH_GDMA_IG_CTRL, MT7988_ETH_GDMA_FWD_DISCARD);
-  Stall (500);
+  StallUs (500);
 
   RingInit (Hw);
 
@@ -763,7 +763,7 @@ Mt7988EthHwStart (
     0,
     MT7988_ETH_ADMA_TX_WB_DDONE | MT7988_ETH_ADMA_RX_DMA_EN | MT7988_ETH_ADMA_TX_DMA_EN
     );
-  Stall (500);
+  StallUs (500);
 
   Hw->Running = TRUE;
   DEBUG ((
@@ -795,7 +795,7 @@ Mt7988EthHwStop (
       break;
     }
 
-    Stall (10);
+    StallUs (10);
   }
 
   Hw->Running = FALSE;
@@ -958,7 +958,7 @@ Mt7988EthHwTransmit (
 
   // TX_WB_DDONE: the DMA writes the done bit back when the frame is sent.
   for (Timeout = 0; Timeout < 5000; Timeout++) {
-    Stall (10);
+    StallUs (10);
     InvalidateDataCacheRange (Desc, sizeof (*Desc));
     if ((Desc->Tx.Txd2 & MT7988_ETH_TXD2_DDONE) != 0) {
       return EFI_SUCCESS;

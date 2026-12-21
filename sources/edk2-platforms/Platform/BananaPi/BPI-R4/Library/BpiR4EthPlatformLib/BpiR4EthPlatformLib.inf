@@ -21,6 +21,7 @@
 
 [Packages]
   MdePkg/MdePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
   Platform/BananaPi/BPI-R4/BPI_R4.dec
 
 [LibraryClasses]

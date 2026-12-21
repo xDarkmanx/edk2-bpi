@@ -66,6 +66,11 @@
   # DNS and HTTP boot over plain HTTP - no TLS, no PXE, no iSCSI. The
   # modules and their library instances come from Network.dsc.inc.
   #
+  # MdeLibs.dsc.inc ends in its [LibraryClasses] section: the switches have
+  # to go into an explicit [Defines], otherwise the include below applies its
+  # own defaults (TLS, IPv6, PXE) and TlsDxe asks for a crypto library.
+  #
+[Defines]
   DEFINE NETWORK_SNP_ENABLE              = FALSE
   DEFINE NETWORK_VLAN_ENABLE             = FALSE
   DEFINE NETWORK_IP4_ENABLE              = TRUE
