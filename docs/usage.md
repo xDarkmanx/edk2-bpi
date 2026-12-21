@@ -109,11 +109,21 @@ configuration tables), `dh -p SimpleFileSystem`, `map -r`.
   `SnfiNand: image written to copy ...` and `SnfiNand: image loaded from copy ...`);
 - reset/shutdown: `reset`, `reset -s`, `reboot` from the OS.
 
+## Network (not verified on the board yet)
+
+The firmware brings up the WAN jack (the first RJ45 port behind the built-in switch of the SoC) with the MAC
+address of the ID EEPROM and connects it to the IPv4 stack: DHCP, DNS and HTTP. The Boot Manager offers the boot
+option `Install OS (HTTP)`: the address comes through DHCP, then the URI of the `HttpBootUri` variable (the board
+default `PcdHttpBootUri` when it is not set) is loaded over plain HTTP and started. Another URI can be entered in
+Device Manager under the HTTP boot configuration of the network card, which adds a boot option of its own.
+PXE, IPv6 and HTTPS are not built in.
+
 ## Limitations of the current version
 
 - eMMC does not work: the MSDC0 bus on the board is switched by pins between the SD slot and eMMC,
   the SD slot is selected by default;
-- no network (PXE/HTTP Boot); the firmware itself is loaded from the SD card
+- the network is not verified on the board yet (see above); PXE, IPv6 and HTTPS are not built in; the firmware
+  itself is loaded from the SD card
   (booting from the SPI NAND is not done yet, only the UEFI variables are stored there);
 - the UEFI variables live in the SPI NAND at 0x980000-0xB00000. The device tree published by the firmware
   declares the areas of the firmware (`fip`, `uefi-nv`) and starts the `ubi` partition of the OS at
