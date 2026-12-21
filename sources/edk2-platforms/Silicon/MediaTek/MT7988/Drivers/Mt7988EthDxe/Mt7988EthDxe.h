@@ -127,6 +127,10 @@
 #define MT7988_ETH_PSE_NO_DROP_GDM1     BIT1
 #define MT7988_ETH_FE_GLO_MISC          0x124
 #define MT7988_ETH_PDMA_VER_V2          BIT4
+// Counters of GDM1 (netsys v3 layout, mtk_stats_update_mac()): cleared on read
+#define MT7988_ETH_GDM1_CNT             0x2400
+#define MT7988_ETH_GDM_RX_PKTS          0x08
+#define MT7988_ETH_GDM_TX_PKTS          0x48
 
 #define MT7988_ETH_GDMA_IG_CTRL         0x000
 #define MT7988_ETH_GDMA_EG_CTRL         0x004
@@ -189,6 +193,7 @@
 #define MT7988_ETH_GMAC_MAC_MISC      0x0010
 #define MT7988_ETH_GMAC_GDM1_GSW_BRIDGE  BIT0
 #define MT7988_ETH_GMAC_GSW_CFG       0x0080
+#define MT7988_ETH_GMAC_GSW_STS       0x0088
 #define MT7988_ETH_GMAC_GSWTX_IPG_S   16
 #define MT7988_ETH_GMAC_GSWTX_IPG_M   0xF0000
 #define MT7988_ETH_GMAC_GSWRX_IPG_S   0
@@ -230,6 +235,17 @@
 #define MT7988_ETH_PSR_LINK             BIT0
 #define MT7988_ETH_PSR_SPEED_S          1
 #define MT7988_ETH_PSR_DUPLEX           BIT3
+// Traffic counters of a port, cleared when read (MIBCCR 0x70FE0 counts after reset)
+#define MT7988_ETH_GSW_MIB(p)           (0x4000 + (p) * 0x100)
+#define MT7988_ETH_MIB_TX_DROP          0x00
+#define MT7988_ETH_MIB_TX_UC            0x08
+#define MT7988_ETH_MIB_TX_MC            0x0C
+#define MT7988_ETH_MIB_TX_BC            0x10
+#define MT7988_ETH_MIB_RX_DROP          0x60
+#define MT7988_ETH_MIB_RX_FILTER        0x64
+#define MT7988_ETH_MIB_RX_UC            0x68
+#define MT7988_ETH_MIB_RX_MC            0x6C
+#define MT7988_ETH_MIB_RX_BC            0x70
 
 // PMCR of MT7531 and MT7988: bits 31:25 enable the forcing of the field
 // below them, the value fields are the ones of MT7530

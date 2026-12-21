@@ -101,6 +101,7 @@ STATIC CONST MT7988_ETH_CLK_MUX  mClockMuxes[] = {
   (MT7988_ETH_PMCR_FORCE_ALL | MT7988_ETH_PMCR_TX_EN | MT7988_ETH_PMCR_RX_EN)
 
 STATIC BOOLEAN  mRxLogged;
+STATIC BOOLEAN  mTxLogged;
 STATIC BOOLEAN  mPhysDumped;
 STATIC BOOLEAN  mIacLogged;
 STATIC BOOLEAN  mMdioOk;
@@ -1333,12 +1334,54 @@ Mt7988EthHwTransmit (
     StallUs (10);
     InvalidateDataCacheRange (Desc, sizeof (*Desc));
     if ((Desc->Tx.Txd2 & MT7988_ETH_TXD2_DDONE) != 0) {
-      return EFI_SUCCESS;
+      break;
     }
   }
 
-  DEBUG ((DEBUG_WARN, "Mt7988Eth: TX of %u bytes timed out, txd2 0x%08x\n", Length, Desc->Tx.Txd2));
-  return EFI_TIMEOUT;
+  // The first frame and every stuck one: where did it stop? The counters
+  // of the frame engine (GDM1), the rings of the DMA and the counters of
+  // the switch (frames received on its CPU port, sent on the RJ45) tell
+  // the frame engine from the bridge from the port. The counters of the
+  // switch are cleared when read.
+  if (!mTxLogged || (Timeout == 5000)) {
+    CONST UINT32  Port = (Hw->ActivePort != MT7988_ETH_NO_PORT) ? Hw->ActivePort : 0;
+
+    mTxLogged = TRUE;
+    StallUs (2000);
+    DEBUG ((
+      (Timeout == 5000) ? DEBUG_WARN : DEBUG_INFO,
+      "Mt7988Eth: TX %u bytes to %02x:%02x:%02x:%02x:%02x:%02x type 0x%02x%02x %a after %u us: "
+      "txd2 0x%08x, ADMA ctx %u dtx %u, GDM1 tx %u rx %u, "
+      "switch port %u rx (drop %u filter %u uc %u mc %u bc %u), port %u tx (drop %u uc %u mc %u bc %u), "
+      "PSR 0x%08x, GSW_STS 0x%08x\n",
+      Length,
+      ((CONST UINT8 *)Frame)[0], ((CONST UINT8 *)Frame)[1], ((CONST UINT8 *)Frame)[2],
+      ((CONST UINT8 *)Frame)[3], ((CONST UINT8 *)Frame)[4], ((CONST UINT8 *)Frame)[5],
+      ((CONST UINT8 *)Frame)[12], ((CONST UINT8 *)Frame)[13],
+      (Timeout == 5000) ? "timed out" : "done",
+      Timeout * 10,
+      Desc->Tx.Txd2,
+      AdmaRead (MT7988_ETH_TX_CTX_IDX (0)),
+      AdmaRead (MT7988_ETH_TX_DTX_IDX (0)),
+      MmioRead32 (MT7988_ETH_FE_BASE + MT7988_ETH_GDM1_CNT + MT7988_ETH_GDM_TX_PKTS),
+      MmioRead32 (MT7988_ETH_FE_BASE + MT7988_ETH_GDM1_CNT + MT7988_ETH_GDM_RX_PKTS),
+      MT7988_ETH_GSW_CPU_PORT,
+      GswRead (MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT) + MT7988_ETH_MIB_RX_DROP),
+      GswRead (MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT) + MT7988_ETH_MIB_RX_FILTER),
+      GswRead (MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT) + MT7988_ETH_MIB_RX_UC),
+      GswRead (MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT) + MT7988_ETH_MIB_RX_MC),
+      GswRead (MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT) + MT7988_ETH_MIB_RX_BC),
+      Port,
+      GswRead (MT7988_ETH_GSW_MIB (Port) + MT7988_ETH_MIB_TX_DROP),
+      GswRead (MT7988_ETH_GSW_MIB (Port) + MT7988_ETH_MIB_TX_UC),
+      GswRead (MT7988_ETH_GSW_MIB (Port) + MT7988_ETH_MIB_TX_MC),
+      GswRead (MT7988_ETH_GSW_MIB (Port) + MT7988_ETH_MIB_TX_BC),
+      GswRead (MT7988_ETH_GSW_PSR_P3_P0),
+      MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_GSW_STS)
+      ));
+  }
+
+  return (Timeout == 5000) ? EFI_TIMEOUT : EFI_SUCCESS;
 }
 
 EFI_STATUS
@@ -1359,6 +1402,29 @@ Mt7988EthHwReceive (
   }
 
   FrameLength = (Desc->Rx.Rxd2 & MT7988_ETH_RXD2_PLEN0_M) >> MT7988_ETH_RXD2_PLEN0_S;
+
+  // The CRC of the frame when the frame engine delivers it: four bytes
+  // past the length the payload declares (IPv4, IPv6, ARP). A frame with
+  // the CRC would not fit the buffer of MnpDxe at full size.
+  if ((FrameLength >= 34) && (FrameLength <= MT7988_ETH_PKT_BUF_SIZE)) {
+    UINT8  *Eth     = Hw->RxBuf + (UINTN)Hw->RxNext * MT7988_ETH_PKT_BUF_SIZE;
+    UINT16  Type    = (UINT16)((Eth[12] << 8) | Eth[13]);
+    UINTN   Payload = 0;
+
+    InvalidateDataCacheRange (Eth, MT7988_ETH_CACHE_LINE);
+    if (Type == 0x0800) {
+      Payload = (UINTN)((Eth[16] << 8) | Eth[17]);
+    } else if (Type == 0x86DD) {
+      Payload = (UINTN)((Eth[18] << 8) | Eth[19]) + 40;
+    } else if (Type == 0x0806) {
+      Payload = 28;
+    }
+
+    if ((Payload != 0) && (FrameLength == 14 + Payload + 4)) {
+      FrameLength -= 4;
+    }
+  }
+
   if (((Desc->Rx.Rxd2 & MT7988_ETH_RXD2_LS0) == 0) ||
       (FrameLength < 14) || (FrameLength > MT7988_ETH_PKT_BUF_SIZE))
   {

@@ -361,10 +361,11 @@ SnpGetStatus (
 }
 
 /**
-  With HeaderSize zero the buffer holds the complete frame and the three
-  optional parameters override single header fields; otherwise the buffer
-  holds the payload and the header is built here from DestAddr, SrcAddr
-  and Protocol.
+  The buffer always holds the complete frame (BufferSize bytes, the UEFI
+  spec and VirtioNetDxe). With HeaderSize equal to the media header the
+  first bytes of the frame are rewritten from DestAddr, SrcAddr and
+  Protocol, which is what MnpDxe asks for; with HeaderSize zero only the
+  parameters that are not NULL override their header fields.
 **/
 STATIC
 EFI_STATUS
@@ -404,18 +405,16 @@ SnpTransmit (
       return EFI_INVALID_PARAMETER;
     }
 
-    Total = Mode->MediaHeaderSize + BufferSize;
-    if (Total > MT7988_ETH_MAX_FRAME_SIZE) {
+    if (BufferSize < Mode->MediaHeaderSize) {
       return EFI_INVALID_PARAMETER;
     }
 
+    Total = BufferSize;
+    CopyMem (mTxBounce, Buffer, BufferSize);
     CopyMem (&mTxBounce[0], DestAddr, 6);
     CopyMem (&mTxBounce[6], (SrcAddr != NULL) ? SrcAddr : &Mode->CurrentAddress, 6);
     mTxBounce[12] = (UINT8)(*Protocol >> 8);
     mTxBounce[13] = (UINT8)*Protocol;
-    if (BufferSize > 0) {
-      CopyMem (&mTxBounce[Mode->MediaHeaderSize], Buffer, BufferSize);
-    }
   } else {
     if (BufferSize < Mode->MediaHeaderSize) {
       return EFI_INVALID_PARAMETER;
