@@ -29,9 +29,11 @@
 
   @retval EFI_SUCCESS            the address is in Mac
   @retval EFI_INVALID_PARAMETER  GmacId is out of range
-  @retval EFI_NOT_READY          the board has not published its identity yet:
-                                 the driver defers its initialization to the
-                                 EndOfDxe event and asks again
+  @retval EFI_NOT_READY          the board has not published its identity yet.
+                                 The driver runs with a locally administered
+                                 address then: it is dispatched exactly once,
+                                 so the board driver has to be dispatched
+                                 first (the DXE apriori file of the board)
   @retval EFI_NOT_FOUND          the board does not know the address
 **/
 EFI_STATUS

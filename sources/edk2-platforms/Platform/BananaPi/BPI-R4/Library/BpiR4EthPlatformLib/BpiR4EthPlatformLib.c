@@ -72,8 +72,9 @@ Mt7988EthPlatformGetMacAddress (
   }
 
   //
-  // BpiR4Dxe waits for the SMBIOS protocol and is dispatched in a later
-  // round than the SoC drivers: tell the caller to ask again later.
+  // BpiR4Dxe is listed in the DXE apriori file of the board, so the protocol
+  // is there by the time the SoC drivers are dispatched. Otherwise the
+  // caller goes on with a locally administered address.
   //
   Status = gBS->LocateProtocol (&gBpiR4BoardIdProtocolGuid, NULL, (VOID **)&BoardId);
   if (EFI_ERROR (Status)) {

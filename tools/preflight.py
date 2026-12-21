@@ -32,6 +32,7 @@ FDF_FILES = [
     os.path.join(PLATFORM, 'Silicon/MediaTek/FvCompactModules.fdf.inc'),
     os.path.join(PLATFORM, 'Silicon/MediaTek/FvMainAprioriDxe.fdf.inc'),
     os.path.join(PLATFORM, 'Silicon/MediaTek/FvMainModules.fdf.inc'),
+    os.path.join(PLATFORM, 'Platform/BananaPi/BPI-R4/BPI_R4.AprioriDxe.fdf.inc'),
     os.path.join(PLATFORM, 'Platform/BananaPi/BPI-R4/BPI_R4.Modules.fdf.inc'),
 ]
 PLATFORM_DIR = 'Platform/BananaPi/BPI-R4'
@@ -280,6 +281,7 @@ def main():
     ]
     APRIORI_LISTS = [
         'Silicon/MediaTek/FvMainAprioriDxe.fdf.inc',
+        'Platform/BananaPi/BPI-R4/BPI_R4.AprioriDxe.fdf.inc',
     ]
     in_volume = set()
     for rel in VOLUME_LISTS:

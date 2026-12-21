@@ -49,6 +49,7 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString
 
 [Protocols]
+  gEfiPcdProtocolGuid                            ## SOMETIMES_CONSUMES
   gEfiSmbiosProtocolGuid                         ## SOMETIMES_CONSUMES
   gBpiR4BoardIdProtocolGuid                      ## PRODUCES
 
@@ -56,4 +57,4 @@
   gEfiEventReadyToBootGuid       ## SOMETIMES_CONSUMES   ## Event
 
 [Depex]
-  gEfiSmbiosProtocolGuid
+  gEfiPcdProtocolGuid

@@ -29,6 +29,7 @@
   SKUID_IDENTIFIER               = DEFAULT
   FLASH_DEFINITION               = Silicon/MediaTek/MT7988/MT7988.fdf
   PLATFORM_MODULES               = $(PLATFORM_DIRECTORY)/BPI_R4.Modules.fdf.inc
+  PLATFORM_APRIORI               = $(PLATFORM_DIRECTORY)/BPI_R4.AprioriDxe.fdf.inc
 
   #
   # Firmware name and version. Shown in the boot prompt and in the banner of

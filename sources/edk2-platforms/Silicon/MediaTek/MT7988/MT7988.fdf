@@ -67,6 +67,7 @@ READ_LOCK_STATUS   = TRUE
   #
   APRIORI DXE {
 !include Silicon/MediaTek/FvMainAprioriDxe.fdf.inc
+!include $(PLATFORM_APRIORI)
   }
 
   #

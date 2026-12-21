@@ -26,7 +26,6 @@
 #include <Library/PcdLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiDriverEntryPoint.h>
-#include <Guid/EventGroup.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/SimpleNetwork.h>
 
@@ -540,11 +539,17 @@ Mt7988EthRegister (
 
   Status = Mt7988EthPlatformGetMacAddress (MT7988_ETH_GMAC_SWITCH, &Mac);
   if (EFI_ERROR (Status)) {
-    // Nothing to inherit from the board: a locally administered address.
+    // Nothing to inherit from the board: a locally administered address. The
+    // protocol stack only binds to interfaces that exist when the dispatcher
+    // runs, so the driver cannot wait for the board identity to show up.
     ZeroMem (&Mac, sizeof (Mac));
     Mac.Addr[0] = 0x02;
     Mac.Addr[5] = 0x01;
-    DEBUG ((DEBUG_WARN, "Mt7988Eth: the board has no MAC for gmac0, using a local one\n"));
+    DEBUG ((
+      DEBUG_WARN,
+      "Mt7988Eth: no MAC for gmac0 from the board (%r), using a local one\n",
+      Status
+      ));
   }
 
   Status = Mt7988EthHwPrepare (&mHw, SwitchPort, &Mac);
@@ -618,18 +623,6 @@ Mt7988EthRegister (
   return EFI_SUCCESS;
 }
 
-STATIC
-VOID
-EFIAPI
-OnEndOfDxe (
-  IN EFI_EVENT  Event,
-  IN VOID       *Context
-  )
-{
-  gBS->CloseEvent (Event);
-  Mt7988EthRegister ();
-}
-
 EFI_STATUS
 EFIAPI
 Mt7988EthDxeInitialize (
@@ -637,33 +630,5 @@ Mt7988EthDxeInitialize (
   IN EFI_SYSTEM_TABLE  *SystemTable
   )
 {
-  EFI_STATUS      Status;
-  EFI_MAC_ADDRESS Mac;
-  EFI_EVENT       Event;
-
-  //
-  // The board may publish the identity later than this driver runs (the
-  // board driver of the BPI-R4 waits for the SMBIOS protocol): then the
-  // whole bring-up waits for EndOfDxe, which the boot manager signals
-  // before it connects the network stack.
-  //
-  Status = Mt7988EthPlatformGetMacAddress (MT7988_ETH_GMAC_SWITCH, &Mac);
-  if (Status == EFI_NOT_READY) {
-    Status = gBS->CreateEventEx (
-                    EVT_NOTIFY_SIGNAL,
-                    TPL_CALLBACK,
-                    OnEndOfDxe,
-                    NULL,
-                    &gEfiEndOfDxeEventGroupGuid,
-                    &Event
-                    );
-    if (EFI_ERROR (Status)) {
-      DEBUG ((DEBUG_ERROR, "Mt7988Eth: no EndOfDxe event: %r\n", Status));
-      return Status;
-    }
-
-    return EFI_SUCCESS;
-  }
-
   return Mt7988EthRegister ();
 }

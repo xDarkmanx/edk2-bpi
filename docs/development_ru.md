@@ -117,13 +117,14 @@ ramoops/TZRAM там свободно ~18 МиБ), буфер распаковк
 |---|---|
 | `Silicon/MediaTek/MT7988/MT7988.dec` | PCD SoC: адреса блоков, частоты, `PcdDeviceTreeName` |
 | `Silicon/MediaTek/MT7988/Library/` | `PlatformLib` (PrePi: память, UART, MMU), `MemoryInitPeiLib`, `ResetSystemLib` (PSCI), `Mt7988I2cLib`, `Mt7988GpioLib`, `TlvEepromLib` |
-| `Silicon/MediaTek/MT7988/Drivers/` | `MsdcDxe` (SD), `Mt7988UsbDxe` (xHCI), `FdtPlatformDxe` (DTB и оверлеи) |
+| `Silicon/MediaTek/MT7988/Drivers/` | `MsdcDxe` (SD), `Mt7988UsbDxe` (xHCI), `Mt7988EthDxe` (gmac0 и свитч, SNP), `FdtPlatformDxe` (DTB и оверлеи) |
 | `Silicon/MediaTek/MT7988/MT7988.fdf` | состав FV: DXE FV, компактный FV, apriori |
 | `Silicon/MediaTek/MediaTek.dsc.inc` | общая часть DSC: библиотеки, PCD, модули ядра (MdeModulePkg) |
 | `Silicon/MediaTek/Library/` | `PlatformBootManagerLib` (клавиши, баннер, порядок загрузки), `PlatformHookLib` |
 | `Platform/BananaPi/BPI-R4/BPI_R4.dsc` | DSC платы: подключает `MediaTek.dsc.inc`, библиотеки платы, `FvMainModules` |
 | `Platform/BananaPi/BPI-R4/Library/` | `BpiR4FrontPageLib` (баннер Front Page из SMBIOS/EEPROM) |
-| `Platform/BananaPi/BPI-R4/Drivers/` | `BpiR4Dxe` (ID EEPROM по I2C, SMBIOS, протокол board id), `BpiR4HiiDxe` (форма «ID EEPROM») |
+| `Platform/BananaPi/BPI-R4/Drivers/` | `BpiR4Dxe` (ID EEPROM по I2C, протокол board id, SMBIOS при появлении протокола), `BpiR4HiiDxe` (форма «ID EEPROM») |
+| `Platform/BananaPi/BPI-R4/BPI_R4.AprioriDxe.fdf.inc` | записи платы в DXE-файле apriori: `BpiR4Dxe` идёт сразу после `Pcd`, чтобы SoC-драйверы, берущие MAC из board ID, его находили |
 | `Platform/BananaPi/BPI-R4/DeviceTree/` | DTS платы из ядра Linux + заголовки dt-bindings; собирается EDK2 DTC в DTB и попадает в FV |
 
 Правила кода:
