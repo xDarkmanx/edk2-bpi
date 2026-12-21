@@ -60,6 +60,25 @@
 
 !include MdePkg/MdeLibs.dsc.inc
 
+  #
+  # Network stack of NetworkPkg on top of the Ethernet driver of the SoC
+  # (Mt7988EthDxe provides the simple network protocol): IPv4 only, DHCP,
+  # DNS and HTTP boot over plain HTTP - no TLS, no PXE, no iSCSI. The
+  # modules and their library instances come from Network.dsc.inc.
+  #
+  DEFINE NETWORK_SNP_ENABLE              = FALSE
+  DEFINE NETWORK_VLAN_ENABLE             = FALSE
+  DEFINE NETWORK_IP4_ENABLE              = TRUE
+  DEFINE NETWORK_IP6_ENABLE              = FALSE
+  DEFINE NETWORK_TLS_ENABLE              = FALSE
+  DEFINE NETWORK_ALLOW_HTTP_CONNECTIONS  = TRUE
+  DEFINE NETWORK_HTTP_ENABLE             = FALSE
+  DEFINE NETWORK_HTTP_BOOT_ENABLE        = TRUE
+  DEFINE NETWORK_ISCSI_ENABLE            = FALSE
+  DEFINE NETWORK_PXE_BOOT_ENABLE         = FALSE
+
+!include NetworkPkg/Network.dsc.inc
+
 ################################################################################
 #
 # Library Class section - list of all common Library Classes needed by the platform.
@@ -203,6 +222,9 @@
   Mt7988I2cLib|Silicon/MediaTek/MT7988/Library/Mt7988I2cLib/Mt7988I2cLib.inf
   Mt7988SnfiLib|Silicon/MediaTek/MT7988/Library/Mt7988SnfiLib/Mt7988SnfiLib.inf
   TlvEepromLib|Silicon/MediaTek/MT7988/Library/TlvEepromLib/TlvEepromLib.inf
+  # The MAC addresses of the GMACs; the board DSC replaces this with its
+  # own instance (BPI-R4: the ID EEPROM).
+  Mt7988EthPlatformLib|Silicon/MediaTek/MT7988/Library/Mt7988EthPlatformLibNull/Mt7988EthPlatformLibNull.inf
   # Front page banner layout of UiApp (class added to UiApp by patches/edk2/0001)
   FrontPageCustomizeLib|Platform/BananaPi/BPI-R4/Library/BpiR4FrontPageLib/BpiR4FrontPageLib.inf
 
@@ -539,6 +561,13 @@
   MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
   MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
   MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
+
+  #
+  # Ethernet: gmac0 behind the built-in switch as a simple network protocol
+  # device. The IPv4 stack on top of it (MNP, ARP, DHCP, UDP, TCP, DNS, HTTP,
+  # HTTP boot) is included from NetworkPkg/Network.dsc.inc above.
+  #
+  Silicon/MediaTek/MT7988/Drivers/Mt7988EthDxe/Mt7988EthDxe.inf
 
   #
   # PCIe: pcie3 (M.2 key-M, NVMe). The generic PCI stack on top of the root

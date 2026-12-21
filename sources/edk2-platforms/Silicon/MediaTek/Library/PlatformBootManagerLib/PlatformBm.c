@@ -13,6 +13,7 @@ Copyright (c) 2026, Netrix Team (MediaTek MT7988A port)
 
 **/
 
+#include <Uefi.h>
 #include <IndustryStandard/Pci22.h>
 #include <Library/BootLogoLib.h>
 #include <Library/CapsuleLib.h>
@@ -31,6 +32,7 @@ Copyright (c) 2026, Netrix Team (MediaTek MT7988A port)
 #include <Protocol/PciIo.h>
 #include <Protocol/PciRootBridgeIo.h>
 #include <Protocol/PlatformBootManager.h>
+#include <Protocol/SimpleNetwork.h>
 #include <Guid/BootDiscoveryPolicy.h>
 #include <Guid/EventGroup.h>
 #include <Guid/NonDiscoverableDevice.h>
@@ -736,6 +738,224 @@ RemoveStaleFvFileOptions (
   EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
 }
 
+//
+// The device path of an HTTP boot option ends with the FvFile node of
+// HttpBootDxe: the driver binds to the network interface when the path is
+// connected (FILE_GUID of NetworkPkg/HttpBootDxe/HttpBootDxe.inf).
+//
+STATIC CONST EFI_GUID  mHttpBootDxeFileGuid = {
+  0xecebcb00, 0xd9c8, 0x11e4, { 0xaf, 0x3d, 0x8c, 0xdc, 0xd4, 0x26, 0xc9, 0x73 }
+};
+
+STATIC CONST CHAR16  mInstallOsDescription[]  = L"Install OS (HTTP)";
+STATIC CONST CHAR16  mInstallOsVariableName[] = L"HttpBootUri";
+
+/**
+  The URI the "Install OS (HTTP)" boot option uses: the HttpBootUri variable
+  of the firmware when it holds a string, else the URI of the board DSC.
+**/
+STATIC
+EFI_STATUS
+InstallOsUri (
+  OUT CHAR16  **Uri
+  )
+{
+  EFI_STATUS   Status;
+  CHAR16       *Value;
+  UINTN        Size;
+  CONST CHAR8  *Default;
+  UINTN        Index;
+
+  *Uri = NULL;
+  Size = 0;
+  Status = gRT->GetVariable ((CHAR16 *)mInstallOsVariableName, &gMt7988NetBootGuid, NULL, &Size, NULL);
+  if (Status == EFI_BUFFER_TOO_SMALL) {
+    Value = AllocatePool (Size);
+    if (Value != NULL) {
+      Status = gRT->GetVariable ((CHAR16 *)mInstallOsVariableName, &gMt7988NetBootGuid, NULL, &Size, Value);
+      if (!EFI_ERROR (Status) && ((Size & 1) == 0) && (Size >= sizeof (CHAR16)) &&
+          (Value[Size / sizeof (CHAR16) - 1] == L'\0') && (Value[0] != L'\0'))
+      {
+        *Uri = Value;
+        return EFI_SUCCESS;
+      }
+
+      FreePool (Value);
+    }
+  }
+
+  Default = FixedPcdGetPtr (PcdHttpBootUri);
+  if (Default[0] == '\0') {
+    return EFI_NOT_FOUND;
+  }
+
+  *Uri = AllocatePool ((AsciiStrLen (Default) + 1) * sizeof (CHAR16));
+  if (*Uri == NULL) {
+    return EFI_OUT_OF_RESOURCES;
+  }
+
+  for (Index = 0; Index <= AsciiStrLen (Default); Index++) {
+    (*Uri)[Index] = Default[Index];
+  }
+
+  return EFI_SUCCESS;
+}
+
+/**
+  Device path of an HTTP boot option: the network interface, the IPv4 node
+  with every field zero (address through DHCP), the URI and the HttpBootDxe
+  file - what the configuration form of HttpBootDxe creates.
+**/
+STATIC
+EFI_DEVICE_PATH_PROTOCOL *
+BuildHttpBootDevicePath (
+  IN CONST EFI_DEVICE_PATH_PROTOCOL  *NicPath,
+  IN CONST CHAR16                    *Uri
+  )
+{
+  EFI_DEVICE_PATH_PROTOCOL           *Path;
+  EFI_DEVICE_PATH_PROTOCOL           *Path2;
+  EFI_DEVICE_PATH_PROTOCOL           *Node;
+  IPv4_DEVICE_PATH                   *Ip4;
+  MEDIA_FW_VOL_FILEPATH_DEVICE_PATH  FileNode;
+  UINTN                              AsciiSize;
+
+  Ip4 = AllocateZeroPool (sizeof (*Ip4));
+  if (Ip4 == NULL) {
+    return NULL;
+  }
+
+  Ip4->Header.Type    = MESSAGING_DEVICE_PATH;
+  Ip4->Header.SubType = MSG_IPv4_DP;
+  SetDevicePathNodeLength (Ip4, sizeof (*Ip4));
+  Path = AppendDevicePathNode (NicPath, (EFI_DEVICE_PATH_PROTOCOL *)Ip4);
+  FreePool (Ip4);
+  if (Path == NULL) {
+    return NULL;
+  }
+
+  AsciiSize = StrLen (Uri) + 1;
+  Node      = AllocateZeroPool (sizeof (EFI_DEVICE_PATH_PROTOCOL) + AsciiSize);
+  if (Node == NULL) {
+    FreePool (Path);
+    return NULL;
+  }
+
+  Node->Type    = MESSAGING_DEVICE_PATH;
+  Node->SubType = MSG_URI_DP;
+  SetDevicePathNodeLength (Node, sizeof (EFI_DEVICE_PATH_PROTOCOL) + AsciiSize);
+  UnicodeStrToAsciiStrS (Uri, (CHAR8 *)(Node + 1), AsciiSize);
+  Path2 = AppendDevicePathNode (Path, Node);
+  FreePool (Node);
+  FreePool (Path);
+  if (Path2 == NULL) {
+    return NULL;
+  }
+
+  EfiInitializeFwVolDevicepathNode (&FileNode, &mHttpBootDxeFileGuid);
+  Path = AppendDevicePathNode (Path2, (EFI_DEVICE_PATH_PROTOCOL *)&FileNode);
+  FreePool (Path2);
+  return Path;
+}
+
+/**
+  The "Install OS (HTTP)" boot option of the first network interface. It is
+  added at the end of the boot order, so it never gets in the way of an
+  installed OS, and rewritten only when its URI changes: the variables live
+  in the SPI NAND, every write of which costs an erase cycle.
+**/
+STATIC
+VOID
+PlatformRegisterHttpBootOption (
+  VOID
+  )
+{
+  EFI_STATUS                    Status;
+  EFI_HANDLE                    *Handles;
+  UINTN                         HandleCount;
+  EFI_DEVICE_PATH_PROTOCOL      *NicPath;
+  EFI_DEVICE_PATH_PROTOCOL      *Path;
+  CHAR16                        *Uri;
+  EFI_BOOT_MANAGER_LOAD_OPTION  NewOption;
+  EFI_BOOT_MANAGER_LOAD_OPTION  *BootOptions;
+  UINTN                         BootOptionCount;
+  UINTN                         Index;
+  UINTN                         Number;
+  UINTN                         PathSize;
+  BOOLEAN                       Unchanged;
+
+  NicPath = NULL;
+  Handles = NULL;
+  Status  = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleNetworkProtocolGuid, NULL, &HandleCount, &Handles);
+  if (!EFI_ERROR (Status)) {
+    if (HandleCount > 0) {
+      gBS->HandleProtocol (Handles[0], &gEfiDevicePathProtocolGuid, (VOID **)&NicPath);
+    }
+
+    FreePool (Handles);
+  }
+
+  if (NicPath == NULL) {
+    return;
+  }
+
+  Status = InstallOsUri (&Uri);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_INFO, "%a: no URI for the HTTP boot option\n", __FUNCTION__));
+    return;
+  }
+
+  Path = BuildHttpBootDevicePath (NicPath, Uri);
+  FreePool (Uri);
+  if (Path == NULL) {
+    return;
+  }
+
+  Number      = LoadOptionNumberUnassigned;
+  Unchanged   = FALSE;
+  BootOptions = EfiBootManagerGetLoadOptions (&BootOptionCount, LoadOptionTypeBoot);
+  for (Index = 0; Index < BootOptionCount; Index++) {
+    if ((BootOptions[Index].Description != NULL) &&
+        (StrCmp (BootOptions[Index].Description, mInstallOsDescription) == 0))
+    {
+      Number    = BootOptions[Index].OptionNumber;
+      PathSize  = GetDevicePathSize (Path);
+      Unchanged = (BootOptions[Index].FilePath != NULL) &&
+                  (GetDevicePathSize (BootOptions[Index].FilePath) == PathSize) &&
+                  (CompareMem (BootOptions[Index].FilePath, Path, PathSize) == 0);
+      break;
+    }
+  }
+
+  EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
+
+  if (Unchanged) {
+    FreePool (Path);
+    return;
+  }
+
+  Status = EfiBootManagerInitializeLoadOption (
+             &NewOption,
+             Number,
+             LoadOptionTypeBoot,
+             LOAD_OPTION_ACTIVE,
+             (CHAR16 *)mInstallOsDescription,
+             Path,
+             NULL,
+             0
+             );
+  if (!EFI_ERROR (Status)) {
+    Status = EfiBootManagerAddLoadOptionVariable (
+               &NewOption,
+               (Number == LoadOptionNumberUnassigned) ? MAX_UINTN : Number
+               );
+    EfiBootManagerFreeLoadOption (&NewOption);
+  }
+
+  DEBUG ((DEBUG_INFO, "%a: %s, %r\n", __FUNCTION__, mInstallOsDescription, Status));
+  FreePool (Path);
+}
+
 STATIC
 VOID
 PlatformRegisterOptionsAndKeys (
@@ -752,6 +972,7 @@ PlatformRegisterOptionsAndKeys (
   GetPlatformOptions ();
 
   RemoveStaleFvFileOptions ();
+  PlatformRegisterHttpBootOption ();
 
   //
   // Register ENTER as CONTINUE key
@@ -816,6 +1037,8 @@ PlatformBootManagerBeforeConsole (
   VOID
   )
 {
+  UINTN  Index;
+
   //
   // Signal EndOfDxe PI Event
   //
@@ -868,6 +1091,17 @@ PlatformBootManagerBeforeConsole (
   // PCI driver attached first.
   //
   FilterAndProcess (&gEdkiiNonDiscoverableDeviceProtocolGuid, IsUsbHost, Connect);
+
+  //
+  // The network interfaces, with the whole stack on top of each of them:
+  // MNP binds to the simple network protocol, ARP/IP4/DHCP4/UDP4/TCP4/DNS/
+  // HTTP to the service bindings the layer below installs on the same
+  // handle. A driver that runs before the layer it needs exists is picked
+  // up by the next pass; three cover the chain.
+  //
+  for (Index = 0; Index < 3; Index++) {
+    FilterAndProcess (&gEfiSimpleNetworkProtocolGuid, NULL, Connect);
+  }
 
   //
   // Add the hardcoded serial console device path to ConIn, ConOut, ErrOut.

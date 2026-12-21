@@ -1,0 +1,51 @@
+## @file
+#
+#  Ethernet of MT7988A: gmac0 and the RJ45 port behind the built-in switch
+#  as a UEFI simple network protocol device.
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = Mt7988EthDxe
+  FILE_GUID                      = 9B7E3A52-6D14-4C8B-A1F0-3E5D2C8B7A64
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = Mt7988EthDxeInitialize
+
+[Sources]
+  Mt7988EthDxe.h
+  Mt7988EthHw.c
+  Mt7988EthSnp.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  DevicePathLib
+  IoLib
+  MemoryAllocationLib
+  Mt7988EthPlatformLib
+  PcdLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[FixedPcd]
+  gMT7988TokenSpaceGuid.PcdMt7988EthSwitchPort
+
+[Guids]
+  gMt7988EthDeviceGuid                        ## PRODUCES ## Device path node
+
+[Protocols]
+  gEfiDevicePathProtocolGuid                  ## PRODUCES
+  gEfiSimpleNetworkProtocolGuid               ## PRODUCES
+
+[Depex]
+  TRUE

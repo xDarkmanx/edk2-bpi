@@ -84,6 +84,14 @@
   INF MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
 
   #
+  # Ethernet: gmac0 as a simple network protocol device, then the IPv4
+  # stack for HTTP boot (module list follows the NETWORK_* switches of
+  # MediaTek.dsc.inc).
+  #
+  INF Silicon/MediaTek/MT7988/Drivers/Mt7988EthDxe/Mt7988EthDxe.inf
+!include NetworkPkg/Network.fdf.inc
+
+  #
   # PCIe: pcie3 (M.2 key-M, NVMe) on the generic PCI stack. The IOMMU protocol
   # of NonCoherentIoMmuDxe must be installed before PciHostBridgeDxe starts.
   #
