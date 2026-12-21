@@ -103,6 +103,7 @@ STATIC CONST MT7988_ETH_CLK_MUX  mClockMuxes[] = {
 STATIC BOOLEAN  mRxLogged;
 STATIC BOOLEAN  mPhysDumped;
 STATIC BOOLEAN  mIacLogged;
+STATIC BOOLEAN  mMdioOk;
 
 STATIC
 VOID
@@ -669,6 +670,7 @@ DumpPhys (
     GswRead (MT7988_ETH_GSW_PMSR (Hw->SwitchPort))
     ));
 
+
   for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
     UINT32  Phy = MT7988_ETH_GSW_PHY_ADDR_BASE + Port;
 
@@ -678,7 +680,7 @@ DumpPhys (
       DEBUG_INFO,
       "Mt7988Eth: phy %u%a: bmcr 0x%04x bmsr 0x%04x aneg 0x%04x lpa 0x%04x stat1000 0x%04x\n",
       Port,
-      (Port == Hw->SwitchPort) ? " (served)" : "",
+      (Port == Hw->SwitchPort) ? " (preferred)" : "",
       PhyRead (Phy, MT7988_ETH_MII_BMCR),
       PhyRead (Phy, MT7988_ETH_MII_BMSR),
       PhyRead (Phy, MT7988_ETH_MII_ADVERTISE),
@@ -689,80 +691,43 @@ DumpPhys (
 }
 
 /**
-  The MDIO master of the switch tried with its other settings until the
-  PHYs answer with their own ID. Sixth board run: with the settings after
-  reset every odd register returned the value of the register below it
-  (ID 03a2:03a2, BMSR equal to BMCR, LPA equal to ANAR) for all four PHYs,
-  while even registers were right; a second read of the same register
-  changed nothing, so it is not a data lag. The master is shared with the
-  EEE polling of the switch and its MDC is programmable: try those, the
-  preamble and a slower MDC, and keep the first setting that works.
+  The MDIO master of the switch with its settings after reset: one look at
+  the registers of PHY 0. Board runs four to seven showed every odd
+  register (ID2, BMSR, LPA, CTRL1000) returning the value of the even
+  register below it while the even ones were right, with the EEE polling
+  off, without the preamble and with MDC from 2.5 MHz down to 625 kHz
+  alike, and both reads of a pair always equal: not timing, not a data
+  lag. mMdioOk tells whether the PHYs answer with their own ID; without
+  it the PHYs are left at their settings after reset and the link comes
+  from PSR, the status the switch gets from the side-band signals.
 **/
 STATIC
 VOID
-MdioProbe (
+PhyProbe (
   VOID
   )
 {
-  STATIC CONST UINT32  mVariants[] = {
-    // PHY_POLL change            PMDC_CFG
-    0,                          0x32,
-    MT7988_ETH_GSW_PHY_POLL_EEE, 0x32,   // EEE polling off
-    MT7988_ETH_GSW_PHY_POLL_PRE_EN, 0x32, // no preamble
-    0,                          0x64,   // MDC 1.25 MHz
-    MT7988_ETH_GSW_PHY_POLL_EEE, 0x64,   // both
-    0,                          0xC8,   // MDC 625 kHz
-  };
-  CONST UINT32  SavedPoll = GswRead (MT7988_ETH_GSW_PHY_POLL);
-  CONST UINT32  SavedPmdc = GswRead (MT7988_ETH_GSW_PMDC_CFG);
-  UINT32        Index;
-  UINT32        Reg;
-  UINT32        Id1;
-  UINT32        Id2;
   CONST UINT32  Phy = MT7988_ETH_GSW_PHY_ADDR_BASE;
-  CONST UINTN   FeIac = MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_PIAC;
+  UINT32        Reg;
 
-  // The master of the frame engine reaches the internal PHYs on some SoCs
-  // of the family: if it reads the ID here, the GPHYs sit behind it too.
-  Id1 = 0xFFFF;
-  Id2 = 0xFFFF;
-  IacAccess (FeIac, Phy, 0x02, FALSE, 0, &Id1);
-  IacAccess (FeIac, Phy, 0x03, FALSE, 0, &Id2);
-  DEBUG ((DEBUG_INFO, "Mt7988Eth: MDIO master of the frame engine: phy %u ID %04x:%04x\n", Phy, Id1, Id2));
+  mMdioOk = (PhyRead (Phy, 0x02) == MT7988_ETH_PHY_ID1) &&
+            (PhyRead (Phy, 0x03) == MT7988_ETH_PHY_ID2);
 
-  for (Index = 0; Index < ARRAY_SIZE (mVariants) / 2; Index++) {
-    GswWrite (MT7988_ETH_GSW_PHY_POLL, SavedPoll & ~mVariants[Index * 2]);
-    GswWrite (MT7988_ETH_GSW_PMDC_CFG, mVariants[Index * 2 + 1]);
-
-    Id1 = PhyRead (Phy, 0x02);
-    Id2 = PhyRead (Phy, 0x03);
-    DEBUG ((
-      DEBUG_INFO,
-      "Mt7988Eth: MDIO probe %u (PHY_POLL 0x%08x, PMDC_CFG 0x%x):",
-      Index,
-      GswRead (MT7988_ETH_GSW_PHY_POLL),
-      GswRead (MT7988_ETH_GSW_PMDC_CFG)
-      ));
-    for (Reg = 0; Reg < 8; Reg++) {
-      DEBUG ((DEBUG_INFO, " %u:%04x", Reg, PhyRead (Phy, Reg)));
-    }
-
-    for (Reg = 9; Reg <= 10; Reg++) {
-      DEBUG ((DEBUG_INFO, " %u:%04x", Reg, PhyRead (Phy, Reg)));
-    }
-
-    DEBUG ((DEBUG_INFO, "\n"));
-
-    if ((Id1 == MT7988_ETH_PHY_ID1) && (Id2 == MT7988_ETH_PHY_ID2)) {
-      DEBUG ((DEBUG_INFO, "Mt7988Eth: MDIO: keeping setting %u\n", Index));
-      return;
-    }
+  DEBUG ((
+    DEBUG_INFO,
+    "Mt7988Eth: MDIO %a, phy %u:",
+    mMdioOk ? "ok" : "unreliable: odd registers read as the even one below",
+    Phy
+    ));
+  for (Reg = 0; Reg < 8; Reg++) {
+    DEBUG ((DEBUG_INFO, " %u:%04x", Reg, PhyRead (Phy, Reg)));
   }
 
-  // Nothing helped: the settings after reset, the register dump above
-  // is what the UART log is for.
-  GswWrite (MT7988_ETH_GSW_PHY_POLL, SavedPoll);
-  GswWrite (MT7988_ETH_GSW_PMDC_CFG, SavedPmdc);
+  for (Reg = 9; Reg <= 10; Reg++) {
+    DEBUG ((DEBUG_INFO, " %u:%04x", Reg, PhyRead (Phy, Reg)));
+  }
+
+  DEBUG ((DEBUG_INFO, ", PSR 0x%08x\n", GswRead (MT7988_ETH_GSW_PSR_P3_P0)));
 }
 
 /**
@@ -792,28 +757,13 @@ SwitchReset (
     ));
 }
 
-STATIC
-VOID
-PhyPower (
-  IN UINT32   Phy,
-  IN BOOLEAN  On
-  )
-{
-  UINT16  Bmcr = PhyRead (Phy, MT7988_ETH_MII_BMCR);
-
-  if (On) {
-    Bmcr &= (UINT16)~MT7988_ETH_BMCR_POWER_DOWN;
-  } else {
-    Bmcr |= MT7988_ETH_BMCR_POWER_DOWN;
-  }
-
-  PhyWrite (Phy, MT7988_ETH_MII_BMCR, Bmcr);
-}
-
 /**
-  gmac0 and the switch: the GSW CPU bridge path of mt7988_setup(), in the
-  order of U-Boot: the PHYs off, the bridge, the CPU port kept down, the
-  port matrix, the PHYs on and tweaked.
+  gmac0 and the switch: the GSW CPU bridge path of mt7988_setup() of U-Boot
+  (the bridge, the CPU port kept down, the port matrix, the PHYs), with the
+  difference that the PHYs are not powered down over BMCR: on this board
+  (runs four to seven) they came out of that power cycle with every odd
+  register unreadable, so the reset of the switch core and SYS_CTRL.PHY_RST
+  are all they get, as in the kernel.
 **/
 STATIC
 VOID
@@ -823,10 +773,6 @@ GswSetup (
 {
   UINT32  Port;
   UINT32  Pmcr;
-
-  for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
-    PhyPower (MT7988_ETH_GSW_PHY_ADDR_BASE + Port, FALSE);
-  }
 
   // gmac0: GDM1 talks to the switch over the CPU bridge (the USXGMII PCS
   // is bypassed), the XGMAC link is forced, the bridge IPG is 0xB.
@@ -842,15 +788,16 @@ GswSetup (
   // The CPU port is kept down until the DMA runs.
   GswWrite (MT7988_ETH_GSW_PMCR (MT7988_ETH_GSW_CPU_PORT), MT7988_ETH_PMCR_FORCE_LNK_EN);
 
-  // Port matrix (mt753x_port_isolation(), tighter than U-Boot): the served
-  // port forwards to the CPU port only, the CPU port to the served port
-  // only, the other ports nowhere. Every port is an untagged user port.
+  // Port matrix (mt753x_port_isolation()): every user port forwards to the
+  // CPU port only, the CPU port to every user port, so the cable works in
+  // any RJ45 and the link picks the port. Every port is an untagged user
+  // port.
   for (Port = 0; Port < MT7988_ETH_GSW_NUM_PORTS; Port++) {
     UINT32  Matrix = 0;
 
     if (Port == MT7988_ETH_GSW_CPU_PORT) {
-      Matrix = 1u << Hw->SwitchPort;
-    } else if (Port == Hw->SwitchPort) {
+      Matrix = MT7988_ETH_GSW_USER_PORTS;
+    } else if (Port < MT7988_ETH_GSW_NUM_PHYS) {
       Matrix = 1u << MT7988_ETH_GSW_CPU_PORT;
     }
 
@@ -862,69 +809,66 @@ GswSetup (
       );
   }
 
-  // The user port follows its PHY, forced down until the link is up.
-  Pmcr = GswRead (MT7988_ETH_GSW_PMCR (Hw->SwitchPort));
-  Pmcr = (Pmcr & ~MT7988_ETH_PORT_PMCR_MASK) | MT7988_ETH_PORT_PMCR_OFF;
-  GswWrite (MT7988_ETH_GSW_PMCR (Hw->SwitchPort), Pmcr);
+  // The user ports follow their PHYs, forced down until a link is up.
+  for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
+    Pmcr = GswRead (MT7988_ETH_GSW_PMCR (Port));
+    Pmcr = (Pmcr & ~MT7988_ETH_PORT_PMCR_MASK) | MT7988_ETH_PORT_PMCR_OFF;
+    GswWrite (MT7988_ETH_GSW_PMCR (Port), Pmcr);
+  }
 
-  // Internal GPHYs: on and tweaked (mt7988_phy_setting()), then on the
-  // served port autonegotiation with everything the GPHY can do.
+  PhyProbe ();
+
+  if (mMdioOk) {
+    // Internal GPHYs: the tweaks of mt7988_phy_setting(), then on every
+    // port autonegotiation with everything the GPHY can do.
+    for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
+      UINT32  Phy = MT7988_ETH_GSW_PHY_ADDR_BASE + Port;
+
+      PhySettings (Phy);
+      PhyWrite (
+        Phy,
+        MT7988_ETH_MII_CTRL1000,
+        MT7988_ETH_CTRL1000_1000FD | MT7988_ETH_CTRL1000_1000HD
+        );
+      PhyWrite (
+        Phy,
+        MT7988_ETH_MII_ADVERTISE,
+        MT7988_ETH_ADV_10HD | MT7988_ETH_ADV_10FD | MT7988_ETH_ADV_100HD |
+        MT7988_ETH_ADV_100FD | MT7988_ETH_ADV_PAUSE | MT7988_ETH_ADV_PAUSE_ASYM
+        );
+      PhyWrite (
+        Phy,
+        MT7988_ETH_MII_BMCR,
+        MT7988_ETH_BMCR_ANEG_EN | MT7988_ETH_BMCR_ANEG_RESTART | MT7988_ETH_BMCR_SPEED100
+        );
+    }
+  }
+
   for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
     UINT32  Phy = MT7988_ETH_GSW_PHY_ADDR_BASE + Port;
-    UINT32  Id1;
-    UINT32  Id2;
-    UINT32  Bmcr;
 
-    PhyPower (Phy, TRUE);
-    PhySettings (Phy);
-    Id1  = PhyRead (Phy, 0x02);
-    Id2  = PhyRead (Phy, 0x03);
-    Bmcr = PhyRead (Phy, MT7988_ETH_MII_BMCR);
     DEBUG ((
       DEBUG_INFO,
       "Mt7988Eth: gsw phy %u id %04x:%04x bmcr 0x%04x\n",
       Port,
-      Id1,
-      Id2,
-      Bmcr
+      PhyRead (Phy, 0x02),
+      PhyRead (Phy, 0x03),
+      PhyRead (Phy, MT7988_ETH_MII_BMCR)
       ));
-  }
-
-  {
-    UINT32  Phy = MT7988_ETH_GSW_PHY_ADDR_BASE + Hw->SwitchPort;
-
-    PhyWrite (
-      Phy,
-      MT7988_ETH_MII_CTRL1000,
-      MT7988_ETH_CTRL1000_1000FD | MT7988_ETH_CTRL1000_1000HD
-      );
-    PhyWrite (
-      Phy,
-      MT7988_ETH_MII_ADVERTISE,
-      MT7988_ETH_ADV_10HD | MT7988_ETH_ADV_10FD | MT7988_ETH_ADV_100HD |
-      MT7988_ETH_ADV_100FD | MT7988_ETH_ADV_PAUSE | MT7988_ETH_ADV_PAUSE_ASYM
-      );
-    PhyWrite (
-      Phy,
-      MT7988_ETH_MII_BMCR,
-      MT7988_ETH_BMCR_ANEG_EN | MT7988_ETH_BMCR_ANEG_RESTART | MT7988_ETH_BMCR_SPEED100
-      );
   }
 
   DEBUG ((
     DEBUG_INFO,
-    "Mt7988Eth: gsw: MAC_MISC 0x%08x, XGMAC_STS 0x%08x, GSW_CFG 0x%08x, PCR%u 0x%08x, PMCR%u 0x%08x, serving switch port %u\n",
+    "Mt7988Eth: gsw: MAC_MISC 0x%08x, XGMAC_STS 0x%08x, GSW_CFG 0x%08x, PCR%u 0x%08x, PMCR0 0x%08x, %a, preferring switch port %u\n",
     MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_MAC_MISC),
     MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_XGMAC_STS),
     MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_GSW_CFG),
     MT7988_ETH_GSW_CPU_PORT,
     GswRead (MT7988_ETH_GSW_PCR (MT7988_ETH_GSW_CPU_PORT)),
-    Hw->SwitchPort,
-    GswRead (MT7988_ETH_GSW_PMCR (Hw->SwitchPort)),
+    GswRead (MT7988_ETH_GSW_PMCR (0)),
+    mMdioOk ? "PHYs configured" : "PHYs left at their reset settings",
     Hw->SwitchPort
     ));
-
-  MdioProbe ();
 }
 
 /**
@@ -996,13 +940,14 @@ STATIC
 VOID
 SwitchPortMacConfig (
   IN OUT MT7988_ETH_HW  *Hw,
+  IN UINT32             Port,
   IN UINT32             Speed,
   IN BOOLEAN            FullDuplex
   )
 {
   UINT32  Pmcr;
 
-  Pmcr = GswRead (MT7988_ETH_GSW_PMCR (Hw->SwitchPort));
+  Pmcr = GswRead (MT7988_ETH_GSW_PMCR (Port));
   Pmcr &= ~MT7988_ETH_PORT_PMCR_MASK;
   Pmcr |= MT7988_ETH_PMCR_FORCE_ALL | MT7988_ETH_PMCR_TX_EN | MT7988_ETH_PMCR_RX_EN |
           MT7988_ETH_PMCR_RX_FC | MT7988_ETH_PMCR_TX_FC | MT7988_ETH_PMCR_LINK;
@@ -1022,20 +967,21 @@ SwitchPortMacConfig (
     Pmcr |= MT7988_ETH_PMCR_FDX;
   }
 
-  GswWrite (MT7988_ETH_GSW_PMCR (Hw->SwitchPort), Pmcr);
+  GswWrite (MT7988_ETH_GSW_PMCR (Port), Pmcr);
 }
 
 STATIC
 VOID
 SwitchPortMacDown (
-  IN OUT MT7988_ETH_HW  *Hw
+  IN OUT MT7988_ETH_HW  *Hw,
+  IN UINT32             Port
   )
 {
   UINT32  Pmcr;
 
-  Pmcr  = GswRead (MT7988_ETH_GSW_PMCR (Hw->SwitchPort));
+  Pmcr  = GswRead (MT7988_ETH_GSW_PMCR (Port));
   Pmcr  = (Pmcr & ~MT7988_ETH_PORT_PMCR_MASK) | MT7988_ETH_PORT_PMCR_OFF;
-  GswWrite (MT7988_ETH_GSW_PMCR (Hw->SwitchPort), Pmcr);
+  GswWrite (MT7988_ETH_GSW_PMCR (Port), Pmcr);
 }
 
 EFI_STATUS
@@ -1053,6 +999,7 @@ Mt7988EthHwPrepare (
 
   ZeroMem (Hw, sizeof (*Hw));
   Hw->SwitchPort = SwitchPort;
+  Hw->ActivePort = MT7988_ETH_NO_PORT;
   CopyMem (&Hw->MacAddress, MacAddress, sizeof (Hw->MacAddress));
   mRxLogged = FALSE;
 
@@ -1187,32 +1134,56 @@ Mt7988EthHwRestart (
   }
 
   FeReset ();
-  SwitchPortMacDown (Hw);
+  if (Hw->ActivePort != MT7988_ETH_NO_PORT) {
+    SwitchPortMacDown (Hw, Hw->ActivePort);
+    Hw->ActivePort = MT7988_ETH_NO_PORT;
+  }
+
   Hw->LinkSpeed       = 0;
   Hw->LinkFullDuplex  = FALSE;
   return Mt7988EthHwStart (Hw);
 }
 
 /**
-  Speed and duplex of the link of the served port from the PHY.
+  Link of one user port: from its PHY over MDIO when the PHYs answer with
+  their own ID, otherwise from PSR, the status the switch gets from the
+  PHYs over their side-band signals (PHY_POLL.PHY_AP_EN is 0 after reset).
 **/
 STATIC
 BOOLEAN
-PhyLinkResolve (
+PortLinkResolve (
   IN OUT MT7988_ETH_HW  *Hw,
+  IN UINT32             Port,
   OUT UINT32            *Speed,
   OUT BOOLEAN           *FullDuplex
   )
 {
-  UINT32  Phy       = MT7988_ETH_GSW_PHY_ADDR_BASE + Hw->SwitchPort;
-  UINT16  Bmsr      = PhyRead (Phy, MT7988_ETH_MII_BMSR);
+  STATIC CONST UINT32  mSpeeds[] = { 10, 100, 1000 };
+  UINT32  Index;
+  UINT32  Phy       = MT7988_ETH_GSW_PHY_ADDR_BASE + Port;
+  UINT32  Status;
+  UINT16  Bmsr;
   UINT16  Bmcr;
   UINT16  Lpa;
   UINT16  Advertise;
   UINT16  Stat1000;
   UINT16  Ctl1000;
 
+  if (!mMdioOk) {
+    // A byte per port, port 0 in bits 7:0: link, speed, duplex.
+    Status = (GswRead (MT7988_ETH_GSW_PSR_P3_P0) >> (Port * 8)) & 0xFF;
+    if ((Status & MT7988_ETH_PSR_LINK) == 0) {
+      return FALSE;
+    }
+
+    Index       = (Status >> MT7988_ETH_PSR_SPEED_S) & 3;
+    *Speed      = mSpeeds[Index < 3 ? Index : 2];
+    *FullDuplex = (Status & MT7988_ETH_PSR_DUPLEX) != 0;
+    return TRUE;
+  }
+
   // The link bit is latched low: the second read is the live value.
+  Bmsr = PhyRead (Phy, MT7988_ETH_MII_BMSR);
   Bmsr = PhyRead (Phy, MT7988_ETH_MII_BMSR);
   if ((Bmsr & MT7988_ETH_BMSR_LINK) == 0) {
     return FALSE;
@@ -1226,8 +1197,10 @@ PhyLinkResolve (
   }
 
   if ((Bmsr & MT7988_ETH_BMSR_ANEG_DONE) == 0) {
-    // Autonegotiation still running: keep whatever was in use.
-    return Hw->LinkSpeed != 0;
+    // Autonegotiation still running: the port in use keeps its settings.
+    *Speed      = Hw->LinkSpeed;
+    *FullDuplex = Hw->LinkFullDuplex;
+    return (Port == Hw->ActivePort) && (Hw->LinkSpeed != 0);
   }
 
   Lpa       = PhyRead (Phy, MT7988_ETH_MII_LPA);
@@ -1252,43 +1225,61 @@ PhyLinkResolve (
   return TRUE;
 }
 
+/**
+  The link of the RJ45 ports: the preferred port first, then the others,
+  the first one with a link is served.
+**/
 BOOLEAN
 Mt7988EthHwLinkUpdate (
   IN OUT MT7988_ETH_HW  *Hw
   )
 {
-  UINT32   Speed;
-  BOOLEAN  FullDuplex;
-  BOOLEAN  Up;
+  UINT32   Index;
+  UINT32   Port;
+  UINT32   Speed      = 0;
+  BOOLEAN  FullDuplex = FALSE;
 
-  Up = PhyLinkResolve (Hw, &Speed, &FullDuplex);
-  if (!Up) {
+  for (Index = 0; Index < MT7988_ETH_GSW_NUM_PHYS; Index++) {
+    Port = (Index == 0) ? Hw->SwitchPort : ((Index <= Hw->SwitchPort) ? Index - 1 : Index);
+    if (PortLinkResolve (Hw, Port, &Speed, &FullDuplex)) {
+      break;
+    }
+  }
+
+  if (Index == MT7988_ETH_GSW_NUM_PHYS) {
     if (!mPhysDumped) {
       mPhysDumped = TRUE;
       DumpPhys (Hw);
     }
 
-    if (Hw->LinkSpeed != 0) {
-      DEBUG ((DEBUG_INFO, "Mt7988Eth: port %u link down\n", Hw->SwitchPort));
+    if (Hw->ActivePort != MT7988_ETH_NO_PORT) {
+      DEBUG ((DEBUG_INFO, "Mt7988Eth: port %u link down\n", Hw->ActivePort));
+      SwitchPortMacDown (Hw, Hw->ActivePort);
+      Hw->ActivePort     = MT7988_ETH_NO_PORT;
       Hw->LinkSpeed      = 0;
       Hw->LinkFullDuplex = FALSE;
-      SwitchPortMacDown (Hw);
     }
 
     return FALSE;
   }
 
-  if ((Speed != Hw->LinkSpeed) || (FullDuplex != Hw->LinkFullDuplex)) {
+  if ((Port != Hw->ActivePort) || (Speed != Hw->LinkSpeed) || (FullDuplex != Hw->LinkFullDuplex)) {
+    if ((Hw->ActivePort != MT7988_ETH_NO_PORT) && (Hw->ActivePort != Port)) {
+      SwitchPortMacDown (Hw, Hw->ActivePort);
+    }
+
     DEBUG ((
       DEBUG_INFO,
-      "Mt7988Eth: port %u link up, %u Mb/s %a duplex\n",
-      Hw->SwitchPort,
+      "Mt7988Eth: port %u link up, %u Mb/s %a duplex%a\n",
+      Port,
       Speed,
-      FullDuplex ? "full" : "half"
+      FullDuplex ? "full" : "half",
+      mMdioOk ? "" : " (PSR)"
       ));
+    Hw->ActivePort     = Port;
     Hw->LinkSpeed      = Speed;
     Hw->LinkFullDuplex = FullDuplex;
-    SwitchPortMacConfig (Hw, Speed, FullDuplex);
+    SwitchPortMacConfig (Hw, Port, Speed, FullDuplex);
   }
 
   return TRUE;

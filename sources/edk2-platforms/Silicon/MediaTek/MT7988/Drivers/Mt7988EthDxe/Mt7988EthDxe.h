@@ -201,6 +201,7 @@
 //
 #define MT7988_ETH_GSW_NUM_PORTS        7
 #define MT7988_ETH_GSW_NUM_PHYS         4
+#define MT7988_ETH_GSW_USER_PORTS       0x0F   // the RJ45 ports 0..3
 #define MT7988_ETH_GSW_CPU_PORT         6
 #define MT7988_ETH_GSW_PHY_ADDR_BASE    0
 #define MT7988_ETH_GSW_PCR(p)           (0x2004 + (p) * 0x100)
@@ -226,6 +227,9 @@
 // PHY status of ports 3..0 as the switch sees them: a byte per port, port 0
 // in bits 7:0 (bit 0 link, bits 2:1 speed, bit 3 duplex)
 #define MT7988_ETH_GSW_PSR_P3_P0        0x7020
+#define MT7988_ETH_PSR_LINK             BIT0
+#define MT7988_ETH_PSR_SPEED_S          1
+#define MT7988_ETH_PSR_DUPLEX           BIT3
 
 // PMCR of MT7531 and MT7988: bits 31:25 enable the forcing of the field
 // below them, the value fields are the ones of MT7530
@@ -380,9 +384,12 @@ typedef struct {
   UINT32                 LinkSpeed;       // 10, 100 or 1000; 0 while the link is down
   BOOLEAN                LinkFullDuplex;
   BOOLEAN                Running;         // DMA enabled
-  UINT32                 SwitchPort;      // RJ45 port served, a port of the GSW block
+  UINT32                 SwitchPort;      // the preferred RJ45 port, a port of the GSW block
+  UINT32                 ActivePort;      // the RJ45 port with the link, MT7988_ETH_NO_PORT while it is down
   EFI_MAC_ADDRESS        MacAddress;
 } MT7988_ETH_HW;
+
+#define MT7988_ETH_NO_PORT  0xFF
 
 /**
   Bring the controller up once: clocks, resets, the switch, the DMA rings.
