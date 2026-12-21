@@ -26,6 +26,7 @@
 #include <Library/PcdLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiDriverEntryPoint.h>
+#include <Guid/EventGroup.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/SimpleNetwork.h>
 
@@ -518,11 +519,13 @@ SnpReceive (
   return EFI_SUCCESS;
 }
 
+/**
+  The interface: hardware up, the protocols installed.
+**/
+STATIC
 EFI_STATUS
-EFIAPI
-Mt7988EthDxeInitialize (
-  IN EFI_HANDLE        ImageHandle,
-  IN EFI_SYSTEM_TABLE  *SystemTable
+Mt7988EthRegister (
+  VOID
   )
 {
   EFI_STATUS      Status;
@@ -613,4 +616,54 @@ Mt7988EthDxeInitialize (
 
   DEBUG ((DEBUG_INFO, "Mt7988Eth: gmac0 ready, RJ45 port %u of the switch\n", SwitchPort));
   return EFI_SUCCESS;
+}
+
+STATIC
+VOID
+EFIAPI
+OnEndOfDxe (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  gBS->CloseEvent (Event);
+  Mt7988EthRegister ();
+}
+
+EFI_STATUS
+EFIAPI
+Mt7988EthDxeInitialize (
+  IN EFI_HANDLE        ImageHandle,
+  IN EFI_SYSTEM_TABLE  *SystemTable
+  )
+{
+  EFI_STATUS      Status;
+  EFI_MAC_ADDRESS Mac;
+  EFI_EVENT       Event;
+
+  //
+  // The board may publish the identity later than this driver runs (the
+  // board driver of the BPI-R4 waits for the SMBIOS protocol): then the
+  // whole bring-up waits for EndOfDxe, which the boot manager signals
+  // before it connects the network stack.
+  //
+  Status = Mt7988EthPlatformGetMacAddress (MT7988_ETH_GMAC_SWITCH, &Mac);
+  if (Status == EFI_NOT_READY) {
+    Status = gBS->CreateEventEx (
+                    EVT_NOTIFY_SIGNAL,
+                    TPL_CALLBACK,
+                    OnEndOfDxe,
+                    NULL,
+                    &gEfiEndOfDxeEventGroupGuid,
+                    &Event
+                    );
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "Mt7988Eth: no EndOfDxe event: %r\n", Status));
+      return Status;
+    }
+
+    return EFI_SUCCESS;
+  }
+
+  return Mt7988EthRegister ();
 }

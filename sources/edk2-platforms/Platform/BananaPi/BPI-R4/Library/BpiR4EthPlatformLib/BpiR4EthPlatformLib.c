@@ -71,10 +71,13 @@ Mt7988EthPlatformGetMacAddress (
     return EFI_INVALID_PARAMETER;
   }
 
+  //
+  // BpiR4Dxe waits for the SMBIOS protocol and is dispatched in a later
+  // round than the SoC drivers: tell the caller to ask again later.
+  //
   Status = gBS->LocateProtocol (&gBpiR4BoardIdProtocolGuid, NULL, (VOID **)&BoardId);
   if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_WARN, "BpiR4Eth: no board ID protocol, MAC of gmac%u unknown\n", GmacId));
-    return EFI_NOT_FOUND;
+    return EFI_NOT_READY;
   }
 
   if (!BoardId->BoardId->Valid || (BoardId->BoardId->Mac[GmacId][0] == L'\0')) {

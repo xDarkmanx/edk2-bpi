@@ -41,6 +41,7 @@
   gMT7988TokenSpaceGuid.PcdMt7988EthSwitchPort
 
 [Guids]
+  gEfiEndOfDxeEventGroupGuid                  ## CONSUMES ## Event
   gMt7988EthDeviceGuid                        ## PRODUCES ## Device path node
 
 [Protocols]
