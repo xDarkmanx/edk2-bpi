@@ -102,6 +102,7 @@ STATIC CONST MT7988_ETH_CLK_MUX  mClockMuxes[] = {
 
 STATIC BOOLEAN  mRxLogged;
 STATIC BOOLEAN  mPhysDumped;
+STATIC BOOLEAN  mMdioLagLogged;
 
 STATIC
 VOID
@@ -573,9 +574,34 @@ PhyRead (
   IN UINT32  Reg
   )
 {
+  UINT32  First = 0xFFFF;
   UINT32  Value = 0xFFFF;
 
+  //
+  // The data field of PHY_IAC lags one transaction behind on this switch:
+  // the fourth board run showed every register returning the value of the
+  // register read before it (PHY IDs 03a2:03a2, BMSR equal to BMCR, LPA
+  // equal to ANAR for all four PHYs). The first transaction updates the
+  // field, the second one returns it. The 5 us after the command and the
+  // busy bit are not the cause (fifth run: same picture), the kernel reads
+  // the field from the very poll that sees the bit clear and gets away
+  // with it.
+  //
+  GswPhyAccess (Phy, Reg, FALSE, 0, &First);
   GswPhyAccess (Phy, Reg, FALSE, 0, &Value);
+
+  if (!mMdioLagLogged && (First != Value)) {
+    mMdioLagLogged = TRUE;
+    DEBUG ((
+      DEBUG_INFO,
+      "Mt7988Eth: MDIO read lag confirmed: phy %u reg 0x%02x first 0x%04x, second 0x%04x\n",
+      Phy,
+      Reg,
+      First,
+      Value
+      ));
+  }
+
   return (UINT16)Value;
 }
 

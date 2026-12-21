@@ -331,6 +331,15 @@
   gEmbeddedTokenSpaceGuid.PcdPrePiProduceMemoryTypeInformationHob|TRUE
 
   gEfiMdeModulePkgTokenSpaceGuid.PcdTurnOffUsbLegacySupport|TRUE
+  #
+  # DxeNetLib would otherwise insist on the "secure" RNG algorithms of the EFI
+  # RNG protocol: on AArch64 that is the TRNG firmware interface, which BL31
+  # of the MT7988 does not offer, and Udp4Dxe, TcpDxe and Ip4Dxe refuse to
+  # start without a random number (21.12.2026, fifth board run). The default
+  # algorithm of RngDxe is the timer based RngLib: enough for DHCP
+  # transaction IDs and TCP sequence numbers of a firmware.
+  #
+  gEfiMdePkgTokenSpaceGuid.PcdEnforceSecureRngAlgorithms|FALSE
 
 [PcdsFixedAtBuild.common]
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"$(FIRMWARE_VER)"
