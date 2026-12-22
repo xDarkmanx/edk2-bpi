@@ -33,7 +33,16 @@
 
 ```bash
 git clone https://github.com/xDarkmanx/edk2-bpi.git
-cd edk2-bpi/infra
+cd edk2-bpi
+make infra-up           # диры данных, .env с генерированным ADMIN_PASS, образы, запуск
+```
+
+`make infra-build` делает то же без запуска (создаёт диры данных, `.env` и образы);
+`make infra-down`, `infra-logs`, `infra-ps`, `infra-clean` — остальное. Под капотом
+обычный Docker Compose, вручную тоже работает:
+
+```bash
+cd infra
 cp .env.example .env
 $EDITOR .env            # ADMIN_PASS обязателен; SITE_ADDRESS / ACME_EMAIL — для домена
 docker compose up -d --build
@@ -51,6 +60,7 @@ docker compose up -d --build
 | `ACME_EMAIL` | `admin@localhost` | e-mail для Let's Encrypt |
 | `ADMIN_USER` | `admin` | первая учётная запись |
 | `ADMIN_PASS` | — (обязательно) | её пароль |
+| `BOOT_SITE_ADDRESS` | `http://:8090` | сайт HTTP Boot на обычном HTTP: `http://:80` рядом с HTTPS-панелью, когда в `SITE_ADDRESS` домен, иначе непубликуемый порт (`make infra-up` ставит сам по `SITE_ADDRESS`) |
 
 `.env` и `data/` не находятся в git.
 
@@ -113,7 +123,7 @@ docker compose run --rm aptly publish list
 ## Эксплуатация
 
 - Журналы: `docker compose logs -f caddy` (или `aptly`, `backend`).
-- Обновление: `git pull && docker compose up -d --build`.
+- Обновление: `git pull && make infra-up` (или `docker compose up -d --build` в `infra/`).
 - **Резервная копия `data/aptly`** (база, пул и приватные GPG-ключи — без них подписи опубликованного
   не воспроизвести) и `data/backend` (пользователи, токены, аудит). `data/aptly/public` можно
   переопубликовать из базы.
@@ -121,10 +131,20 @@ docker compose run --rm aptly publish list
 
 ## HTTP Boot
 
-Запланировано: тот же Caddy раздаёт `/boot/` — образ GRUB со встроенной конфигурацией, ядро
-и initrd установщика, preseed — чтобы плате с UEFI HTTP Boot больше ничего не нужно, кроме URL.
-Сам установщик должен работать на ядре Netrix (в стоковом ядре Debian нет драйверов MT7988),
-поэтому в репозитории лежат и `.udeb` ядра для debian-installer.
+Caddy раздаёт `/boot/` из `data/boot/` **только по обычному HTTP**: у UEFI-клиента нет TLS,
+и он не ходит по редиректам, поэтому при домене в `SITE_ADDRESS` панель — на HTTPS, а порт 80
+остаётся обычным для `/boot/` (`auto_https disable_redirects` в Caddyfile, второй сайт
+`BOOT_SITE_ADDRESS`).
+
+| Путь | Что |
+|---|---|
+| `data/boot/grub/bootaa64.efi` | образ GRUB со встроенной конфигурацией. Прошивка стартует отсюда: `http://<хост>/boot/grub/bootaa64.efi` |
+| `data/boot/installer/` | ядро и initrd установщика, их загружает GRUB |
+| `data/boot/preseed/preseed.cfg` | ответы debian-installer |
+
+`make infra-build` создаёт диры и кладёт `README.txt` в `data/boot/`; сами файлы туда кладут
+вручную или сборкой установщика. Установщик должен работать на ядре Netrix (в стоковом ядре
+Debian нет драйверов MT7988), поэтому в репозитории лежат и `.udeb` ядра для debian-installer.
 
 ## Лицензия
 

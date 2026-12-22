@@ -14,7 +14,8 @@
 	atf-build \
 	edk2-fetch edk2-info edk2-clean edk2-patches-list edk2-patches-apply edk2-patches-apply-safe \
 	edk2-build \
-	create-sd-image uefi-image image-info clean-images check-sdmmc-boot
+	create-sd-image uefi-image image-info clean-images check-sdmmc-boot \
+	infra-env infra-dirs infra-build infra-up infra-down infra-logs infra-ps infra-clean
 
 GREEN  := \033[0;32m
 YELLOW := \033[1;33m
@@ -39,6 +40,10 @@ BOOT       ?= sdmmc
 COMPRESS   ?= 0
 EDK2_BUILD ?= DEBUG
 IMAGE_MB   ?= 24
+
+# Infrastructure (infra/): the apt repository stack and the files of HTTP Boot.
+# INFRA_PULL - 1 = pull the newer base images before the build
+INFRA_PULL ?= 0
 
 # On the host (fetch, patches, info)
 HOST_RUN = bash $(PWD)/scripts
@@ -81,7 +86,12 @@ help:
 	@printf '%b\n' "  $(YELLOW)make docker-shell$(NC)            - shell in the build container"
 	@printf '%b\n' "  $(YELLOW)make docker-clean$(NC)            - remove the Docker image"
 	@echo ""
-	@printf '%b\n' "$(BLUE)Parameters: RAM=$(RAM) BOOT=$(BOOT) COMPRESS=$(COMPRESS) EDK2_BUILD=$(EDK2_BUILD) IMAGE_MB=$(IMAGE_MB)$(NC)"
+	@printf '%b\n' "$(BLUE)--- Infrastructure (infra/): apt repository + HTTP Boot ---$(NC)"
+	@printf '%b\n' "  $(YELLOW)make infra-build$(NC)            - data directories, .env, containers of the stack (aptly, aptly-gw, caddy)"
+	@printf '%b\n' "  $(YELLOW)make infra-up$(NC)               - build and start; HTTP Boot files: infra/data/boot/, served at /boot/"
+	@printf '%b\n' "  $(YELLOW)make infra-down$(NC) / $(YELLOW)make infra-logs$(NC) / $(YELLOW)make infra-ps$(NC) / $(YELLOW)make infra-clean$(NC)"
+	@echo ""
+	@printf '%b\n' "$(BLUE)Parameters: RAM=$(RAM) BOOT=$(BOOT) COMPRESS=$(COMPRESS) EDK2_BUILD=$(EDK2_BUILD) IMAGE_MB=$(IMAGE_MB) INFRA_PULL=$(INFRA_PULL)$(NC)"
 
 # === Preparation ===
 
@@ -194,6 +204,34 @@ docker-clean:
 	@printf '%b\n' "$(BLUE)Removing the Docker image $(IMAGE_NAME):$(IMAGE_TAG)...$(NC)"
 	@docker rmi $(IMAGE) 2>/dev/null || true
 	@printf '%b\n' "$(GREEN)ok$(NC) Done"
+
+# === Infrastructure (infra/): the apt repository and the HTTP Boot files ===
+# Everything runs on the host through scripts/infra.sh; the state is in
+# infra/data/ (not tracked), the files of HTTP Boot in infra/data/boot/.
+
+infra-env:
+	@bash scripts/infra.sh env
+
+infra-dirs:
+	@bash scripts/infra.sh dirs
+
+infra-build: check-docker
+	@INFRA_PULL=$(INFRA_PULL) bash scripts/infra.sh build
+
+infra-up: check-docker
+	@INFRA_PULL=$(INFRA_PULL) bash scripts/infra.sh up
+
+infra-down:
+	@bash scripts/infra.sh down
+
+infra-logs:
+	@bash scripts/infra.sh logs
+
+infra-ps:
+	@bash scripts/infra.sh ps
+
+infra-clean:
+	@bash scripts/infra.sh clean
 
 # === TF-A: BL2 + BL31 + FIP ===
 

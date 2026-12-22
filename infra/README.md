@@ -34,7 +34,16 @@ what this directory is for.
 
 ```bash
 git clone https://github.com/xDarkmanx/edk2-bpi.git
-cd edk2-bpi/infra
+cd edk2-bpi
+make infra-up           # data directories, .env with a generated ADMIN_PASS, images, start
+```
+
+`make infra-build` does the same without starting (creates the data directories, `.env`
+and the images); `make infra-down`, `infra-logs`, `infra-ps`, `infra-clean` are the rest.
+Everything is plain Docker Compose, so it works by hand too:
+
+```bash
+cd infra
 cp .env.example .env
 $EDITOR .env            # ADMIN_PASS is mandatory; SITE_ADDRESS / ACME_EMAIL for a domain
 docker compose up -d --build
@@ -53,6 +62,7 @@ the very first start; later changes of `ADMIN_*` in `.env` do not reset it
 | `ACME_EMAIL` | `admin@localhost` | e-mail for Let's Encrypt |
 | `ADMIN_USER` | `admin` | first account |
 | `ADMIN_PASS` | — (mandatory) | its password |
+| `BOOT_SITE_ADDRESS` | `http://:8090` | the plain-HTTP site of HTTP Boot: `http://:80` next to the HTTPS panel when `SITE_ADDRESS` is a domain, an unpublished port otherwise (`make infra-up` sets it from `SITE_ADDRESS`) |
 
 `.env` and `data/` are not tracked by git.
 
@@ -116,7 +126,7 @@ docker compose run --rm aptly publish list
 ## Operations
 
 - Logs: `docker compose logs -f caddy` (or `aptly`, `backend`).
-- Upgrade: `git pull && docker compose up -d --build`.
+- Upgrade: `git pull && make infra-up` (or `docker compose up -d --build` in `infra/`).
 - **Backup `data/aptly`** (database, pool and the private GPG keys — without them
   the published signatures cannot be reproduced) and `data/backend` (users, tokens,
   audit). `data/aptly/public` can be re-published from the database.
@@ -125,11 +135,21 @@ docker compose run --rm aptly publish list
 
 ## HTTP Boot
 
-Planned: the same Caddy serves `/boot/` — a GRUB image with an embedded
-configuration, the installer kernel and initrd, and the preseed — so that a board
-with UEFI HTTP Boot needs nothing but the URL. The installer itself has to run the
-Netrix kernel (the stock Debian kernel has no MT7988 drivers), which is why the
-repository also carries the kernel `.udeb`s for debian-installer.
+Caddy serves `/boot/` from `data/boot/` **over plain HTTP only**: the UEFI client has
+no TLS and follows no redirects, so with a domain in `SITE_ADDRESS` the panel is HTTPS
+while port 80 stays plain for `/boot/` (`auto_https disable_redirects` in the Caddyfile,
+the second site `BOOT_SITE_ADDRESS`).
+
+| Path | What |
+|---|---|
+| `data/boot/grub/bootaa64.efi` | GRUB image with its configuration built in. The firmware starts here: `http://<host>/boot/grub/bootaa64.efi` |
+| `data/boot/installer/` | kernel and initrd of the installer, loaded by GRUB |
+| `data/boot/preseed/preseed.cfg` | the answers of debian-installer |
+
+`make infra-build` creates the directories and writes a `README.txt` into `data/boot/`;
+the files themselves are put there by hand or by the build of the installer. The installer
+has to run the Netrix kernel (the stock Debian kernel has no MT7988 drivers), which is why
+the repository also carries the kernel `.udeb`s for debian-installer.
 
 ## License
 
