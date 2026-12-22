@@ -1,10 +1,6 @@
 {
 	# HTTPS only when SITE_ADDRESS is a domain; otherwise plain HTTP.
 	email {$ACME_EMAIL:admin@localhost}
-
-	# UEFI HTTP Boot has no TLS and follows no redirects: port 80 is never
-	# taken by the automatic redirect to HTTPS, /boot/ is served from it.
-	auto_https disable_redirects
 }
 
 {$SITE_ADDRESS::80} {
@@ -39,6 +35,10 @@
 	# ── HTTP Boot: files for the boards (data/boot) ────────────
 	# The firmware starts here: http://<host>/boot/grub/bootaa64.efi
 	# The files change with every build - no caching.
+	# /boot without the slash does not match /boot/* - it would land in the
+	# panel - so it is sent to the listing by hand.
+	redir /boot /boot/
+
 	handle_path /boot/* {
 		root * /srv/boot
 		header Cache-Control "no-cache"
@@ -67,24 +67,5 @@
 
 	log {
 		output stdout
-	}
-}
-
-# Plain HTTP for HTTP Boot when SITE_ADDRESS is a domain: the panel lives on
-# HTTPS in the site above, /boot/ stays here and everything else is sent
-# there. With SITE_ADDRESS=":80" the site above is port 80 itself and
-# BOOT_SITE_ADDRESS names a port that is not published.
-{$BOOT_SITE_ADDRESS::8090} {
-
-	encode zstd gzip
-
-	handle_path /boot/* {
-		root * /srv/boot
-		header Cache-Control "no-cache"
-		file_server browse
-	}
-
-	handle {
-		redir https://{host}{uri} permanent
 	}
 }

@@ -60,7 +60,6 @@ docker compose up -d --build
 | `ACME_EMAIL` | `admin@localhost` | e-mail для Let's Encrypt |
 | `ADMIN_USER` | `admin` | первая учётная запись |
 | `ADMIN_PASS` | — (обязательно) | её пароль |
-| `BOOT_SITE_ADDRESS` | `http://:8090` | сайт HTTP Boot на обычном HTTP: `http://:80` рядом с HTTPS-панелью, когда в `SITE_ADDRESS` домен, иначе непубликуемый порт (`make infra-up` ставит сам по `SITE_ADDRESS`) |
 
 `.env` и `data/` не находятся в git.
 
@@ -131,10 +130,10 @@ docker compose run --rm aptly publish list
 
 ## HTTP Boot
 
-Caddy раздаёт `/boot/` из `data/boot/` **только по обычному HTTP**: у UEFI-клиента нет TLS,
-и он не ходит по редиректам, поэтому при домене в `SITE_ADDRESS` панель — на HTTPS, а порт 80
-остаётся обычным для `/boot/` (`auto_https disable_redirects` в Caddyfile, второй сайт
-`BOOT_SITE_ADDRESS`).
+Caddy раздаёт `/boot/` из `data/boot/` тем же сайтом, что и панель. У UEFI-клиента нет TLS,
+и он не ходит по редиректам, поэтому эти файлы должны оставаться на обычном HTTP: когда
+стек переедет на домен с HTTPS, порт 80 нужно оставить за `/boot/` (без автоматического
+редиректа на HTTPS).
 
 | Путь | Что |
 |---|---|

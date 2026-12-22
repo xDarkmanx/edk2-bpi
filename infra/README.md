@@ -62,7 +62,6 @@ the very first start; later changes of `ADMIN_*` in `.env` do not reset it
 | `ACME_EMAIL` | `admin@localhost` | e-mail for Let's Encrypt |
 | `ADMIN_USER` | `admin` | first account |
 | `ADMIN_PASS` | — (mandatory) | its password |
-| `BOOT_SITE_ADDRESS` | `http://:8090` | the plain-HTTP site of HTTP Boot: `http://:80` next to the HTTPS panel when `SITE_ADDRESS` is a domain, an unpublished port otherwise (`make infra-up` sets it from `SITE_ADDRESS`) |
 
 `.env` and `data/` are not tracked by git.
 
@@ -135,10 +134,10 @@ docker compose run --rm aptly publish list
 
 ## HTTP Boot
 
-Caddy serves `/boot/` from `data/boot/` **over plain HTTP only**: the UEFI client has
-no TLS and follows no redirects, so with a domain in `SITE_ADDRESS` the panel is HTTPS
-while port 80 stays plain for `/boot/` (`auto_https disable_redirects` in the Caddyfile,
-the second site `BOOT_SITE_ADDRESS`).
+Caddy serves `/boot/` from `data/boot/` on the same site as the panel. The UEFI client
+has no TLS and follows no redirects, so these files must stay on plain HTTP: when the
+stack moves to a domain and HTTPS, port 80 is kept for `/boot/` (no automatic redirect
+to HTTPS).
 
 | Path | What |
 |---|---|

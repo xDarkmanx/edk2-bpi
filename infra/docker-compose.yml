@@ -61,10 +61,6 @@ services:
       # Without it - HTTP on :80 (LAN).
       SITE_ADDRESS: "${SITE_ADDRESS:-:80}"
       ACME_EMAIL: "${ACME_EMAIL:-admin@localhost}"
-      # The plain-HTTP site of HTTP Boot (see Caddyfile): port 80 next to
-      # the HTTPS panel when SITE_ADDRESS is a domain, an unpublished port
-      # otherwise. make infra-up sets it from SITE_ADDRESS.
-      BOOT_SITE_ADDRESS: "${BOOT_SITE_ADDRESS:-http://:8090}"
     ports:
       - "80:80"
       - "443:443"

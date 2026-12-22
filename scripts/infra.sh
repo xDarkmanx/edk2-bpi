@@ -38,20 +38,6 @@ compose() {
 	( cd "${INFRA_DIR}" && docker compose "$@" )
 }
 
-# The address of the extra plain-HTTP site of the Caddyfile, the one of HTTP
-# Boot. The UEFI client has no TLS and follows no redirects, so its files
-# never move to HTTPS: with a domain in SITE_ADDRESS the panel is HTTPS and
-# port 80 stays plain for /boot/; with ":80" (LAN) the main site is port 80
-# itself and the extra site takes a port nobody publishes.
-boot_site_address() {
-	local site
-	site="$(sed -n 's/^SITE_ADDRESS=//p' "${INFRA_DIR}/.env" | tail -1)"
-	case "${site}" in
-		:* | "") echo "http://:8090" ;;
-		*) echo "http://:80" ;;
-	esac
-}
-
 check_docker() {
 	docker info >/dev/null 2>&1 || log_error "Docker is not running or not available to the current user"
 	docker compose version >/dev/null 2>&1 || log_error "Docker Compose v2 is not available (docker compose)"
@@ -110,8 +96,8 @@ cmd_up() {
 			log_warning "port ${port} is busy on the host: the stack does not start until it is free"
 		fi
 	done
-	log_info "Starting the stack (BOOT_SITE_ADDRESS=$(boot_site_address))"
-	BOOT_SITE_ADDRESS="$(boot_site_address)" compose up -d --remove-orphans
+	log_info "Starting the stack"
+	compose up -d --remove-orphans
 	compose ps
 	log_success "panel: http://<host>/   HTTP Boot: http://<host>/boot/grub/bootaa64.efi   logs: make infra-logs"
 }
