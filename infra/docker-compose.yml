@@ -73,6 +73,26 @@ services:
       backend:
         condition: service_started
 
+  # Builder of the installer: the own kernel (cross build from the kernel
+  # sources) and the Debian netinst ISO with that kernel. Runs on demand:
+  #   docker compose run --rm installer             # kernel, then the ISO
+  #   STAGE=iso docker compose run --rm installer   # the ISO from the kernel built before
+  # Results in data/installer/out/.
+  installer:
+    build:
+      context: ./installer
+    image: netrix/installer:latest
+    profiles: ["installer"]
+    environment:
+      STAGE: "${STAGE:-all}"
+    volumes:
+      - "${KERNEL_SRC:-../sources/linux}:/src/linux:ro"
+      - "${KERNEL_CONFIG:-../sources/linux/arch/arm64/configs/bpi-r4_defconfig}:/src/config:ro"
+      - "${DEBIAN_ISO:-../references/debian/debian-13.8.0-arm64-netinst.iso}:/src/debian.iso:ro"
+      - ./data/installer/out:/out
+      - installer_ccache:/cache
+
 volumes:
   caddy_data:
   caddy_config:
+  installer_ccache:

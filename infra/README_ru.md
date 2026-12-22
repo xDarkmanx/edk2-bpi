@@ -128,6 +128,27 @@ docker compose run --rm aptly publish list
   переопубликовать из базы.
 - Репозиторий публичный по задумке (`/repo/*` без аутентификации); панель и API — нет.
 
+## Установщик: Debian с ядром платы
+
+Установщик — это ISO Debian netinst со своим ядром внутри. Контейнер `installer` собирает
+это ядро из исходников (кросс-компилятор, дерево примонтировано только для чтения, сборка
+вне дерева) и делает ISO из ISO Debian того же релиза: ядро кладётся в `install.a64/`,
+модули ядра дописываются в initrd debian-installer, первый пункт меню GRUB — установка
+через последовательную консоль `ttyS0`. В конфигурацию ядра включаются EFI (заглушка,
+сервисы времени выполнения, efivars — установщик работает под UEFI и ставит GRUB),
+iso9660 (он монтирует свой носитель) и device-mapper. Пути — в `.env` (`KERNEL_SRC`,
+`KERNEL_CONFIG`, `DEBIAN_ISO`).
+
+```bash
+docker compose run --rm installer             # ядро, затем ISO
+STAGE=iso docker compose run --rm installer   # только ISO из уже собранного ядра
+```
+
+Результаты в `data/installer/out/`: `vmlinuz-<ver>`, `config-<ver>`, `dtb/`,
+`modules-<ver>.tar.xz`, `initrd-<ver>.gz` (initrd с модулями — он же и для HTTP Boot),
+`linux-image-<ver>_*.deb` для репозитория и `netrix-<ver>-<release>-arm64-netinst.iso`.
+Кэш компилятора лежит в томе `installer_ccache`, пересборка занимает минуты.
+
 ## HTTP Boot
 
 Caddy раздаёт `/boot/` из `data/boot/` тем же сайтом, что и панель. У UEFI-клиента нет TLS,

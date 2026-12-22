@@ -132,6 +132,29 @@ docker compose run --rm aptly publish list
 - The repository is public by design (unauthenticated `/repo/*`); the panel and the
   API are not.
 
+## Installer: Debian with the kernel of the board
+
+The installer is the Debian netinst ISO with the own kernel inside. The `installer`
+container builds that kernel from the sources (cross compiler, the tree is mounted
+read-only and built out of the tree) and makes the ISO from the Debian ISO of the same
+release: the kernel goes into `install.a64/`, the modules of the kernel are appended to
+the initrd of debian-installer, the first entry of the GRUB menu installs over the
+serial console `ttyS0`. The kernel configuration gets EFI (the stub, the runtime services,
+efivars — the installer runs under UEFI and installs GRUB), iso9660 (it mounts its own
+media) and device-mapper switched on. The paths are in `.env` (`KERNEL_SRC`, `KERNEL_CONFIG`,
+`DEBIAN_ISO`).
+
+```bash
+docker compose run --rm installer             # the kernel, then the ISO
+STAGE=iso docker compose run --rm installer   # the ISO alone, from the kernel built before
+```
+
+Results in `data/installer/out/`: `vmlinuz-<ver>`, `config-<ver>`, `dtb/`,
+`modules-<ver>.tar.xz`, `initrd-<ver>.gz` (the initrd with the modules — the same file
+serves HTTP Boot), `linux-image-<ver>_*.deb` for the repository and
+`netrix-<ver>-<release>-arm64-netinst.iso`. The compiler cache lives in the volume
+`installer_ccache`, so a rebuild takes minutes.
+
 ## HTTP Boot
 
 Caddy serves `/boot/` from `data/boot/` on the same site as the panel. The UEFI client
