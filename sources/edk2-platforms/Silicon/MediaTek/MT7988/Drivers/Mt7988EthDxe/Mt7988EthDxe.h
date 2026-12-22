@@ -127,6 +127,9 @@
 #define MT7988_ETH_PSE_NO_DROP_GDM1     BIT1
 #define MT7988_ETH_FE_GLO_MISC          0x124
 #define MT7988_ETH_PDMA_VER_V2          BIT4
+// How many received IPv4 frames are described in the log
+#define MT7988_ETH_LOG_RX_IP_FRAMES  16
+
 // Counters of GDM1 (netsys v3 layout, mtk_stats_update_mac()): cleared on read
 #define MT7988_ETH_GDM1_CNT             0x2400
 #define MT7988_ETH_GDM_RX_PKTS          0x08

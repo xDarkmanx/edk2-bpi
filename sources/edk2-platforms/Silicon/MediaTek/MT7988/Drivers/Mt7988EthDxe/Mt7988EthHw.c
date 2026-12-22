@@ -101,6 +101,7 @@ STATIC CONST MT7988_ETH_CLK_MUX  mClockMuxes[] = {
 STATIC BOOLEAN  mRxLogged;
 STATIC BOOLEAN  mTxLogged;
 STATIC BOOLEAN  mTxLoggedLate;
+STATIC UINTN    mRxIpLogged;
 STATIC BOOLEAN  mPhysDumped;
 STATIC BOOLEAN  mIacLogged;
 STATIC BOOLEAN  mMdioOk;
@@ -949,6 +950,7 @@ Mt7988EthHwPrepare (
   mRxLogged       = FALSE;
   mTxLogged       = FALSE;
   mTxLoggedLate   = FALSE;
+  mRxIpLogged     = 0;
 
   //
   // DMA memory: the ADMA descriptors hold 32-bit addresses, so everything
@@ -1179,8 +1181,151 @@ PortLinkResolve (
 }
 
 /**
-  Where the frames are: the indexes of the DMA, the counters of GDM1, the
-  counters of port 6 of the switch (what the bridge delivers to it) and of
+  The Internet checksum of a big-endian byte range (a zero pad behind an
+  odd length): the folded sum of the 16-bit words.
+**/
+STATIC
+UINT16
+IpChecksum (
+  IN CONST VOID  *Data,
+  IN UINTN        Length
+  )
+{
+  CONST UINT8  *Byte = Data;
+  UINT32       Sum  = 0;
+  UINTN        Index;
+
+  for (Index = 0; (Index + 1) < Length; Index += 2) {
+    Sum += (UINT32)((Byte[Index] << 8) | Byte[Index + 1]);
+  }
+
+  if (Index < Length) {
+    Sum += (UINT32)(Byte[Index] << 8);
+  }
+
+  while ((Sum >> 16) != 0) {
+    Sum = (Sum & 0xFFFF) + (Sum >> 16);
+  }
+
+  return (UINT16)Sum;
+}
+
+/**
+  One line about an IPv4 frame: the addresses, the UDP ports and the DHCP
+  message type when it is DHCP, and whether the checksums of the IP header
+  and of UDP are right (the checksum 0 of UDP is "none"). Returns FALSE for
+  a frame that is not IPv4 or too short to look at.
+**/
+STATIC
+BOOLEAN
+LogIp4Frame (
+  IN CONST CHAR8  *What,
+  IN CONST VOID   *Frame,
+  IN UINTN        Length
+  )
+{
+  CONST UINT8   *Eth = Frame;
+  CONST UINT8   *Ip;
+  CONST UINT8   *Udp;
+  UINTN         IpLength;
+  UINTN         UdpLength;
+  UINT16        UdpChecksum;
+  UINT32        Sum;
+  CONST UINT8   *Options;
+  CONST UINT8   *End;
+  UINT8         DhcpType = 0;
+  UINT32        Xid       = 0;
+  BOOLEAN       IsDhcp    = FALSE;
+
+  if ((Length < (14 + 20)) || (Eth[12] != 0x08) || (Eth[13] != 0x00) || (Eth[0] != 0x45)) {
+    return FALSE;
+  }
+
+  Ip       = Eth + 14;
+  IpLength = (UINTN)((Ip[2] << 8) | Ip[3]);
+
+  if ((Ip[9] != 17) || (IpLength < 28) || (Length < (14 + IpLength))) {
+    DEBUG ((
+      DEBUG_INFO,
+      "Mt7988Eth: %a IPv4 %u.%u.%u.%u > %u.%u.%u.%u proto %u, ip csum %a, frame %u ip %u\n",
+      What,
+      Ip[12], Ip[13], Ip[14], Ip[15],
+      Ip[16], Ip[17], Ip[18], Ip[19],
+      Ip[9],
+      (IpChecksum (Ip, 20) == 0xFFFF) ? "ok" : "BAD",
+      Length,
+      IpLength
+      ));
+    return TRUE;
+  }
+
+  Udp         = Ip + 20;
+  UdpLength   = (UINTN)((Udp[4] << 8) | Udp[5]);
+  UdpChecksum = (UINT16)((Udp[6] << 8) | Udp[7]);
+  Sum         = (UINT32)IpChecksum (Ip + 12, 8) + 17 + UdpLength +
+                IpChecksum (Udp, 6) + IpChecksum (Udp + 8, UdpLength - 8);
+  while ((Sum >> 16) != 0) {
+    Sum = (Sum & 0xFFFF) + (Sum >> 16);
+  }
+
+  IsDhcp = ((Udp[2] == 0) && (Udp[3] == 68)) || ((Udp[0] == 0) && (Udp[1] == 68));
+  if (IsDhcp) {
+    Options = Udp + 8 + 236;
+    End     = Udp + UdpLength;
+    if ((Options + 4 <= End) && (Options[0] == 0x63) && (Options[1] == 0x82) &&
+        (Options[2] == 0x53) && (Options[3] == 0x63))
+    {
+      Xid = ((UINT32)Udp[8 + 4] << 24) | ((UINT32)Udp[8 + 5] << 16) |
+            ((UINT32)Udp[8 + 6] << 8) | Udp[8 + 7];
+      for (Options += 4; (Options + 2) <= End; ) {
+        if (Options[0] == 0) {
+          Options++;
+          continue;
+        }
+
+        if ((Options[0] == 255) || (Options[1] == 0)) {
+          break;
+        }
+
+        if ((Options[0] == 53) && (Options[1] == 1)) {
+          DhcpType = Options[2];
+        }
+
+        Options += 2 + Options[1];
+      }
+    }
+  }
+
+  DEBUG ((
+    DEBUG_INFO,
+    "Mt7988Eth: %a IPv4 %u.%u.%u.%u > %u.%u.%u.%u udp %u > %u len %u, ip csum %a, udp csum %a, frame %u ip %u\n",
+    What,
+    Ip[12], Ip[13], Ip[14], Ip[15],
+    Ip[16], Ip[17], Ip[18], Ip[19],
+    (Udp[0] << 8) | Udp[1],
+    (Udp[2] << 8) | Udp[3],
+    UdpLength,
+    (IpChecksum (Ip, 20) == 0xFFFF) ? "ok" : "BAD",
+    (UdpChecksum == 0) ? "none" : (((Sum + UdpChecksum) & 0xFFFF) == 0xFFFF ? "ok" : "BAD"),
+    Length,
+    IpLength
+    ));
+
+  if (IsDhcp) {
+    DEBUG ((
+      DEBUG_INFO,
+      "Mt7988Eth:   dhcp: xid 0x%08x, message type %u (1 discover, 2 offer, 3 request, 5 ack), options %a\n",
+      Xid,
+      DhcpType,
+      (Xid != 0) ? "parsed" : "not found"
+      ));
+  }
+
+  return TRUE;
+}
+
+/**
+  Where the frames are: the indexes of the DMA, the counters of port 6 of the switch (what the bridge delivers to it) and of
   the served port (what leaves the RJ45), the registers of the path. The
   counters are cleared when read, so every look covers the time since the
   previous one.
@@ -1193,25 +1338,18 @@ LogTraffic (
   )
 {
   CONST UINT32  Port = (Hw->ActivePort != MT7988_ETH_NO_PORT) ? Hw->ActivePort : 0;
-  CONST UINT32  Gdm  = MT7988_ETH_FE_BASE + MT7988_ETH_GDM1_CNT;
   CONST UINT32  Cpu  = MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT);
   CONST UINT32  Rj45 = MT7988_ETH_GSW_MIB (Port);
 
   DEBUG ((
     DEBUG_INFO,
-    "Mt7988Eth: traffic (%a): ADMA ctx %u dtx %u crx %u drx %u, GDM1 rx pkts %u ovf %u fcs %u, tx pkts %u skip %u, "
-    "switch p6 rx drop %u filter %u uc %u mc %u bc %u, p%u rx drop %u uc %u mc %u bc %u tx drop %u uc %u mc %u bc %u, "
-    "PMCR6 0x%08x PMCR%u 0x%08x, MAC_MISC 0x%08x XGMAC_STS 0x%08x MCR 0x%08x GSW_CFG 0x%08x GSW_STS 0x%08x, PSR 0x%08x\n",
+    "Mt7988Eth: traffic (%a): ADMA ctx %u dtx %u crx %u drx %u, switch p6 rx drop %u filter %u uc %u mc %u bc %u, "
+    "p%u rx drop %u uc %u mc %u bc %u, tx drop %u uc %u mc %u bc %u\n",
     What,
     AdmaRead (MT7988_ETH_TX_CTX_IDX (0)),
     AdmaRead (MT7988_ETH_TX_DTX_IDX (0)),
     AdmaRead (MT7988_ETH_RX_CRX_IDX (0)),
     AdmaRead (MT7988_ETH_RX_DRX_IDX (0)),
-    MmioRead32 (Gdm + MT7988_ETH_GDM_RX_PKTS),
-    MmioRead32 (Gdm + MT7988_ETH_GDM_RX_OVERFLOW),
-    MmioRead32 (Gdm + MT7988_ETH_GDM_RX_FCS_ERR),
-    MmioRead32 (Gdm + MT7988_ETH_GDM_TX_PKTS),
-    MmioRead32 (Gdm + MT7988_ETH_GDM_TX_SKIP),
     GswRead (Cpu + MT7988_ETH_MIB_RX_DROP),
     GswRead (Cpu + MT7988_ETH_MIB_RX_FILTER),
     GswRead (Cpu + MT7988_ETH_MIB_RX_UC),
@@ -1225,7 +1363,12 @@ LogTraffic (
     GswRead (Rj45 + MT7988_ETH_MIB_TX_DROP),
     GswRead (Rj45 + MT7988_ETH_MIB_TX_UC),
     GswRead (Rj45 + MT7988_ETH_MIB_TX_MC),
-    GswRead (Rj45 + MT7988_ETH_MIB_TX_BC),
+    GswRead (Rj45 + MT7988_ETH_MIB_TX_BC)
+    ));
+  DEBUG ((
+    DEBUG_INFO,
+    "Mt7988Eth: traffic (%a): PMCR6 0x%08x PMCR%u 0x%08x, MAC_MISC 0x%08x XGMAC_STS 0x%08x MCR 0x%08x GSW_CFG 0x%08x GSW_STS 0x%08x PSR 0x%08x\n",
+    What,
     GswRead (MT7988_ETH_GSW_PMCR (MT7988_ETH_GSW_CPU_PORT)),
     Port,
     GswRead (MT7988_ETH_GSW_PMCR (Port)),
@@ -1369,6 +1512,7 @@ Mt7988EthHwTransmit (
       Desc->Tx.Txd2
       ));
     LogTraffic (Hw, (Timeout == 5000) ? "stuck frame, 2 ms later" : "first frame, 2 ms later");
+    LogIp4Frame ("tx", Frame, Length);
   }
 
   return (Timeout == 5000) ? EFI_TIMEOUT : EFI_SUCCESS;
@@ -1441,6 +1585,12 @@ Mt7988EthHwReceive (
         Eth[0], Eth[1], Eth[2], Eth[3], Eth[4], Eth[5],
         Eth[12], Eth[13]
         ));
+    }
+
+    if (mRxIpLogged < MT7988_ETH_LOG_RX_IP_FRAMES) {
+      if (LogIp4Frame ("rx", Frame, FrameLength)) {
+        mRxIpLogged++;
+      }
     }
   }
 
