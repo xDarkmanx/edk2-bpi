@@ -31,8 +31,7 @@ log() { echo "[installer] $*"; }
 
 # Debian release of the ISO from its .disk/info: "Debian GNU/Linux 13.8.0 ..."
 iso_release() {
-	xorriso -osirrox on -indev "$SRC_ISO" -extract /.disk/info /work/diskinfo >/dev/null 2>&1
-	sed -n 's/^Debian GNU\/Linux \([0-9]*\.[0-9]*\).*/\1/p' /work/diskinfo/info | head -1
+	sed -n 's/^Debian GNU\/Linux \([0-9]*\.[0-9]*\).*/\1/p' "$1/.disk/info" | head -1
 }
 
 build_kernel() {
@@ -48,6 +47,11 @@ build_kernel() {
 	# here for the installer kernel only.
 	"$SRC_LINUX/scripts/config" --file "$obj/.config" \
 		-e EFI -e EFI_STUB -e EFIVAR_FS -e ISO9660_FS -e UDF_FS -e FAT_FS -e VFAT_FS
+	# The firmware built into the kernel lives in utils/firmware/ of the
+	# tree of the board; a tree without it takes the copies of the image.
+	if [ ! -d "$SRC_LINUX/utils/firmware" ]; then
+		"$SRC_LINUX/scripts/config" --file "$obj/.config" --set-str EXTRA_FIRMWARE_DIR /lib/firmware
+	fi
 	export CROSS_COMPILE="ccache aarch64-linux-gnu-"
 	export CCACHE_DIR="$CACHE/ccache"
 	export KBUILD_BUILD_USER=netrix
@@ -64,11 +68,15 @@ build_kernel() {
 	mkdir -p "$OUT/dtb"
 	cp "$obj"/arch/arm64/boot/dts/mediatek/mt7988*.dtb "$OUT/dtb/" 2>/dev/null || true
 	tar -C "$mods" -cJf "$OUT/modules-$KVER.tar.xz" lib/modules
-	log "kernel: the package (bindeb-pkg, lands in the directory above the object tree)"
-	make -C "$SRC_LINUX" O="$obj" -j"$JOBS" bindeb-pkg \
-		KDEB_PKGVERSION="$(echo "$KVER" | tr '+ ' '__')-1" KDEB_DESTDIR=/work/debs >/dev/null 2>&1 || true
+	log "kernel: the package (bindeb-pkg)"
 	mkdir -p /work/debs
-	mv /work/debs/linux-image-*.deb "$OUT/" 2>/dev/null || true
+	if make -C "$SRC_LINUX" O="$obj" -j"$JOBS" bindeb-pkg \
+		KDEB_PKGVERSION="1" KDEB_DESTDIR=/work/debs >"$OUT/bindeb-pkg.log" 2>&1; then
+		mv /work/debs/linux-image-*.deb "$OUT/"
+		log "kernel: $(ls "$OUT"/linux-image-*.deb)"
+	else
+		log "kernel: bindeb-pkg failed, see bindeb-pkg.log (the kernel and the ISO are not affected)"
+	fi
 	log "kernel: done, $KVER"
 }
 
@@ -82,7 +90,7 @@ build_iso() {
 	mkdir -p "$tree" "$mods"
 	xorriso -osirrox on -indev "$SRC_ISO" -extract / "$tree" >/dev/null
 	chmod -R u+w "$tree"
-	release=$(iso_release)
+	release=$(iso_release "$tree")
 	if [ -n "$PREBUILT_IMAGE" ]; then
 		image="$PREBUILT_IMAGE"
 		KVER=${KVER:-unknown}
@@ -124,14 +132,14 @@ G
 		mv "$cfg.new" "$cfg"
 	fi
 
-	sed -i "1s|^|Netrix kernel $KVER, Debian |" "$tree/.disk/info"
+	sed -i "1s|^Debian GNU/Linux|Debian GNU\/Linux (netrix kernel $KVER)|" "$tree/.disk/info"
 
 	log "iso: packing"
 	mkdir -p "$OUT"
 	dd if="$SRC_ISO" of=/work/mbr.bin bs=440 count=1 status=none
 	rm -f "$tree/boot.catalog"
 	local name="netrix-$KVER-${release}-arm64-netinst.iso"
-	xorriso -as mkisofs -r -J -joliet-long \
+	xorriso -as mkisofs -r -J -joliet-long -cache-inodes \
 		-V "NETRIX_${release}_ARM64_N" \
 		-partition_sec_hd 32 \
 		-append_partition 2 0xef "$tree/boot/grub/efi.img" \
@@ -141,7 +149,19 @@ G
 	log "iso: done, $OUT/$name ($(du -h "$OUT/$name" | cut -f1))"
 }
 
+# The container runs as root: the results are handed to the owner of /out.
+own() {
+	chown -R "$(stat -c %u:%g "$OUT")" "$OUT" 2>/dev/null || true
+}
+
 case "$STAGE" in
+	kernel) build_kernel; own ;;
+	iso) build_iso; own ;;
+	all)
+		build_kernel
+		build_iso
+		own
+		;;
 	kernel) build_kernel ;;
 	iso) build_iso ;;
 	all)
