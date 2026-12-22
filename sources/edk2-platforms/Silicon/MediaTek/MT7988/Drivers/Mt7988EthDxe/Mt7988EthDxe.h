@@ -130,7 +130,10 @@
 // Counters of GDM1 (netsys v3 layout, mtk_stats_update_mac()): cleared on read
 #define MT7988_ETH_GDM1_CNT             0x2400
 #define MT7988_ETH_GDM_RX_PKTS          0x08
-#define MT7988_ETH_GDM_TX_PKTS          0x48
+#define MT7988_ETH_GDM_RX_OVERFLOW      0x10
+#define MT7988_ETH_GDM_RX_FCS_ERR       0x14
+#define MT7988_ETH_GDM_TX_SKIP          0x28
+#define MT7988_ETH_GDM_TX_PKTS          0x38
 
 #define MT7988_ETH_GDMA_IG_CTRL         0x000
 #define MT7988_ETH_GDMA_EG_CTRL         0x004
@@ -408,8 +411,8 @@ typedef struct {
 #define MT7988_ETH_NO_PORT  0xFF
 
 /**
-  Bring the controller up once: clocks, resets, the switch, the DMA rings.
-  The packet DMA itself is started by Mt7988EthHwStart().
+  Bring the controller up once: clocks, the resets, the 10G PCS, the
+  switch with the CPU bridge. The DMA rings belong to Mt7988EthHwStart().
 **/
 EFI_STATUS
 Mt7988EthHwPrepare (
@@ -419,7 +422,8 @@ Mt7988EthHwPrepare (
   );
 
 /**
-  Enable the packet DMA and the CPU port of the switch.
+  Reset the frame engine, set up its ports and the DMA rings, enable the
+  CPU port of the switch and the packet DMA (mtk_eth_start()).
 **/
 EFI_STATUS
 Mt7988EthHwStart (
@@ -443,8 +447,9 @@ Mt7988EthHwRestart (
   );
 
 /**
-  Poll the PHY of the served port and configure the switch port MAC for
-  the link that came up. Returns TRUE while the link is up.
+  Poll the link of the RJ45 ports and pick the port to serve. The port
+  MACs are not touched: with their reset PMCR they follow their PHYs, as
+  in U-Boot. Returns TRUE while a link is up.
 **/
 BOOLEAN
 Mt7988EthHwLinkUpdate (

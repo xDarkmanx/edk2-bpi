@@ -10,14 +10,19 @@
     (netsys_2x_sel to net2pll and netsys_gsw_sel to net1pll_d4, as the DT
     assigns them, the others at their reset default) and the ETHSYS gates;
   - reset of the frame engine, the MACs and the PPE engines through
-    ETHSYS_RSTCTRL, with the idle check disabled around it (mtk_hw_reset());
+    ETHSYS_RSTCTRL, with the idle check disabled around it (mtk_hw_reset()).
+    As in U-Boot, the frame engine alone is reset a second time when the
+    DMA starts (mtk_eth_start()), after the bridge and the switch are set
+    up and before the rings exist;
   - gmac0 is a 10G MAC in front of a USXGMII PCS: U-Boot brings that path
     up before anything else (mtk_xmac_init: the XFI PLL and the PHY-A of
     the XFI T-PHY), even though the frames then take the GSW CPU bridge;
   - gmac0: the GDM1 port of the PSE talks to port 6 of the switch through
     the GSW CPU bridge, the USXGMII MAC is bypassed (mt7988_setup());
-  - the switch: port matrix (the served port to the CPU, the CPU to the
-    served port), the internal GPHYs on MDIO, autonegotiation;
+  - the switch: port matrix (every RJ45 to the CPU port, the CPU port to
+    every RJ45, mt753x_port_isolation()) and the PMCR of the CPU port; the
+    PMCRs of the user ports keep their reset value (they follow their PHYs),
+    the internal GPHYs are left at their reset settings;
   - ADMA: one TX and one RX ring of 32 descriptors, polled DDONE bits.
 
   The CPU caches are not coherent with the DMA: descriptors and buffers are
@@ -90,18 +95,12 @@ STATIC CONST MT7988_ETH_CLK_MUX  mClockMuxes[] = {
    MT7988_ETH_PMCR_FDX | MT7988_ETH_PMCR_LINK)
 
 //
-// PMCR of a user port with its link down: every field forced to zero.
+// The PMCRs of the user ports are never written: with their reset value the
+// port MACs follow their PHYs over the side-band status, as in U-Boot.
 //
-#define MT7988_ETH_PORT_PMCR_OFF   MT7988_ETH_PMCR_FORCE_ALL
-
-//
-// Fields of a user port PMCR mt7530_phylink_mac_link_up() replaces.
-//
-#define MT7988_ETH_PORT_PMCR_MASK  \
-  (MT7988_ETH_PMCR_FORCE_ALL | MT7988_ETH_PMCR_TX_EN | MT7988_ETH_PMCR_RX_EN)
-
 STATIC BOOLEAN  mRxLogged;
 STATIC BOOLEAN  mTxLogged;
+STATIC BOOLEAN  mTxLoggedLate;
 STATIC BOOLEAN  mPhysDumped;
 STATIC BOOLEAN  mIacLogged;
 STATIC BOOLEAN  mMdioOk;
@@ -313,17 +312,22 @@ EthClocksEnable (
 }
 
 /**
-  Reset of the frame engine, the MACs and the upper PPE engines. The idle
-  check of the FE reset has to be off while the reset is asserted, the
-  kernel puts its default back afterwards (mtk_hw_reset()).
+  Reset through ETHSYS_RSTCTRL. The idle check of the FE reset has to be
+  off while the reset is asserted, the kernel puts its default back
+  afterwards (mtk_hw_reset()).
+
+  Everything selects the frame engine together with the MACs and the PPE
+  engines: before anything is configured. Otherwise only the frame engine
+  is reset, the way mtk_eth_start() does it once the CPU bridge is already
+  selected: the registers of the GMAC block keep their values then.
 **/
 STATIC
 VOID
 FeReset (
-  VOID
+  IN BOOLEAN  Everything
   )
 {
-  CONST UINT32  Mask = MT7988_ETH_RSTCTRL_MASK;
+  CONST UINT32  Mask = Everything ? MT7988_ETH_RSTCTRL_MASK : MT7988_ETH_RSTCTRL_FE;
 
   MmioWrite32 (MT7988_ETH_ETHSYS_BASE + MT7988_ETH_ETHSYS_FE_RST_CHK_IDLE_EN, 0);
   EthsysRmw (MT7988_ETH_ETHSYS_RSTCTRL, 0, Mask);
@@ -773,7 +777,6 @@ GswSetup (
   )
 {
   UINT32  Port;
-  UINT32  Pmcr;
 
   // gmac0: GDM1 talks to the switch over the CPU bridge (the USXGMII PCS
   // is bypassed), the XGMAC link is forced, the bridge IPG is 0xB.
@@ -808,13 +811,6 @@ GswSetup (
       (0x8100u << MT7988_ETH_GSW_PVC_STAG_VPID_S) |
       (MT7988_ETH_GSW_PVC_VLAN_ATTR_USER << MT7988_ETH_GSW_PVC_VLAN_ATTR_S)
       );
-  }
-
-  // The user ports follow their PHYs, forced down until a link is up.
-  for (Port = 0; Port < MT7988_ETH_GSW_NUM_PHYS; Port++) {
-    Pmcr = GswRead (MT7988_ETH_GSW_PMCR (Port));
-    Pmcr = (Pmcr & ~MT7988_ETH_PORT_PMCR_MASK) | MT7988_ETH_PORT_PMCR_OFF;
-    GswWrite (MT7988_ETH_GSW_PMCR (Port), Pmcr);
   }
 
   PhyProbe ();
@@ -933,58 +929,6 @@ RingInit (
   AdmaWrite (MT7988_ETH_ADMA_RST_IDX, MT7988_ETH_ADMA_RST_DTX_IDX0 | MT7988_ETH_ADMA_RST_DRX_IDX0);
 }
 
-/**
-  Configure the user port MAC for the link the PHY negotiated
-  (mt753x_phylink_mac_link_up()).
-**/
-STATIC
-VOID
-SwitchPortMacConfig (
-  IN OUT MT7988_ETH_HW  *Hw,
-  IN UINT32             Port,
-  IN UINT32             Speed,
-  IN BOOLEAN            FullDuplex
-  )
-{
-  UINT32  Pmcr;
-
-  Pmcr = GswRead (MT7988_ETH_GSW_PMCR (Port));
-  Pmcr &= ~MT7988_ETH_PORT_PMCR_MASK;
-  Pmcr |= MT7988_ETH_PMCR_FORCE_ALL | MT7988_ETH_PMCR_TX_EN | MT7988_ETH_PMCR_RX_EN |
-          MT7988_ETH_PMCR_RX_FC | MT7988_ETH_PMCR_TX_FC | MT7988_ETH_PMCR_LINK;
-  switch (Speed) {
-    case 10:
-      Pmcr |= MT7988_ETH_PMCR_SPD_10M << MT7988_ETH_PMCR_SPD_S;
-      break;
-    case 100:
-      Pmcr |= MT7988_ETH_PMCR_SPD_100M << MT7988_ETH_PMCR_SPD_S;
-      break;
-    default:
-      Pmcr |= MT7988_ETH_PMCR_SPD_1000M << MT7988_ETH_PMCR_SPD_S;
-      break;
-  }
-
-  if (FullDuplex) {
-    Pmcr |= MT7988_ETH_PMCR_FDX;
-  }
-
-  GswWrite (MT7988_ETH_GSW_PMCR (Port), Pmcr);
-}
-
-STATIC
-VOID
-SwitchPortMacDown (
-  IN OUT MT7988_ETH_HW  *Hw,
-  IN UINT32             Port
-  )
-{
-  UINT32  Pmcr;
-
-  Pmcr  = GswRead (MT7988_ETH_GSW_PMCR (Port));
-  Pmcr  = (Pmcr & ~MT7988_ETH_PORT_PMCR_MASK) | MT7988_ETH_PORT_PMCR_OFF;
-  GswWrite (MT7988_ETH_GSW_PMCR (Port), Pmcr);
-}
-
 EFI_STATUS
 Mt7988EthHwPrepare (
   IN OUT MT7988_ETH_HW      *Hw,
@@ -1002,7 +946,9 @@ Mt7988EthHwPrepare (
   Hw->SwitchPort = SwitchPort;
   Hw->ActivePort = MT7988_ETH_NO_PORT;
   CopyMem (&Hw->MacAddress, MacAddress, sizeof (Hw->MacAddress));
-  mRxLogged = FALSE;
+  mRxLogged       = FALSE;
+  mTxLogged       = FALSE;
+  mTxLoggedLate   = FALSE;
 
   //
   // DMA memory: the ADMA descriptors hold 32-bit addresses, so everything
@@ -1043,13 +989,15 @@ Mt7988EthHwPrepare (
     MacAddress->Addr[5]
     ));
 
+  // The order of U-Boot: mtk_xmac_init() and mt7988_setup() at probe, with
+  // everything still reset before them; the frame engine is reset again
+  // by Start, when the bridge is already selected, as mtk_eth_start() does.
   EthClocksEnable ();
-  FeReset ();
+  FeReset (TRUE);
   XmacInit ();
   SwitchReset ();
   SwitchPhyReset ();
   GswSetup (Hw);
-  RingInit (Hw);
 
   return EFI_SUCCESS;
 }
@@ -1060,6 +1008,15 @@ Mt7988EthHwStart (
   )
 {
   CONST EFI_MAC_ADDRESS  *Mac = &Hw->MacAddress;
+
+  // mtk_eth_start(): the frame engine comes out of its reset with the CPU
+  // bridge selected, then the DMA ports, the rings, the CPU port and the
+  // DMA itself.
+  FeReset (FALSE);
+
+  // The reset cleared this one as well; the kernel programs it after its
+  // own reset too (the PSE must not drop the packets of GDM1).
+  FeRmw (MT7988_ETH_PSE_NO_DROP_CFG, 0, MT7988_ETH_PSE_NO_DROP_GDM1);
 
   // Frames of every class go to the CPU through the GSW bridge (mtk_eth_start()).
   Gdma1Write (MT7988_ETH_GDMA_IG_CTRL, MT7988_ETH_GDMA_BRIDGE_TO_CPU);
@@ -1134,12 +1091,7 @@ Mt7988EthHwRestart (
     Mt7988EthHwStop (Hw);
   }
 
-  FeReset ();
-  if (Hw->ActivePort != MT7988_ETH_NO_PORT) {
-    SwitchPortMacDown (Hw, Hw->ActivePort);
-    Hw->ActivePort = MT7988_ETH_NO_PORT;
-  }
-
+  Hw->ActivePort     = MT7988_ETH_NO_PORT;
   Hw->LinkSpeed       = 0;
   Hw->LinkFullDuplex  = FALSE;
   return Mt7988EthHwStart (Hw);
@@ -1227,6 +1179,66 @@ PortLinkResolve (
 }
 
 /**
+  Where the frames are: the indexes of the DMA, the counters of GDM1, the
+  counters of port 6 of the switch (what the bridge delivers to it) and of
+  the served port (what leaves the RJ45), the registers of the path. The
+  counters are cleared when read, so every look covers the time since the
+  previous one.
+**/
+STATIC
+VOID
+LogTraffic (
+  IN OUT MT7988_ETH_HW  *Hw,
+  IN CONST CHAR8        *What
+  )
+{
+  CONST UINT32  Port = (Hw->ActivePort != MT7988_ETH_NO_PORT) ? Hw->ActivePort : 0;
+  CONST UINT32  Gdm  = MT7988_ETH_FE_BASE + MT7988_ETH_GDM1_CNT;
+  CONST UINT32  Cpu  = MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT);
+  CONST UINT32  Rj45 = MT7988_ETH_GSW_MIB (Port);
+
+  DEBUG ((
+    DEBUG_INFO,
+    "Mt7988Eth: traffic (%a): ADMA ctx %u dtx %u crx %u drx %u, GDM1 rx pkts %u ovf %u fcs %u, tx pkts %u skip %u, "
+    "switch p6 rx drop %u filter %u uc %u mc %u bc %u, p%u rx drop %u uc %u mc %u bc %u tx drop %u uc %u mc %u bc %u, "
+    "PMCR6 0x%08x PMCR%u 0x%08x, MAC_MISC 0x%08x XGMAC_STS 0x%08x MCR 0x%08x GSW_CFG 0x%08x GSW_STS 0x%08x, PSR 0x%08x\n",
+    What,
+    AdmaRead (MT7988_ETH_TX_CTX_IDX (0)),
+    AdmaRead (MT7988_ETH_TX_DTX_IDX (0)),
+    AdmaRead (MT7988_ETH_RX_CRX_IDX (0)),
+    AdmaRead (MT7988_ETH_RX_DRX_IDX (0)),
+    MmioRead32 (Gdm + MT7988_ETH_GDM_RX_PKTS),
+    MmioRead32 (Gdm + MT7988_ETH_GDM_RX_OVERFLOW),
+    MmioRead32 (Gdm + MT7988_ETH_GDM_RX_FCS_ERR),
+    MmioRead32 (Gdm + MT7988_ETH_GDM_TX_PKTS),
+    MmioRead32 (Gdm + MT7988_ETH_GDM_TX_SKIP),
+    GswRead (Cpu + MT7988_ETH_MIB_RX_DROP),
+    GswRead (Cpu + MT7988_ETH_MIB_RX_FILTER),
+    GswRead (Cpu + MT7988_ETH_MIB_RX_UC),
+    GswRead (Cpu + MT7988_ETH_MIB_RX_MC),
+    GswRead (Cpu + MT7988_ETH_MIB_RX_BC),
+    Port,
+    GswRead (Rj45 + MT7988_ETH_MIB_RX_DROP),
+    GswRead (Rj45 + MT7988_ETH_MIB_RX_UC),
+    GswRead (Rj45 + MT7988_ETH_MIB_RX_MC),
+    GswRead (Rj45 + MT7988_ETH_MIB_RX_BC),
+    GswRead (Rj45 + MT7988_ETH_MIB_TX_DROP),
+    GswRead (Rj45 + MT7988_ETH_MIB_TX_UC),
+    GswRead (Rj45 + MT7988_ETH_MIB_TX_MC),
+    GswRead (Rj45 + MT7988_ETH_MIB_TX_BC),
+    GswRead (MT7988_ETH_GSW_PMCR (MT7988_ETH_GSW_CPU_PORT)),
+    Port,
+    GswRead (MT7988_ETH_GSW_PMCR (Port)),
+    MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_MAC_MISC),
+    MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_XGMAC_STS),
+    MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_PORT_MCR (0)),
+    MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_GSW_CFG),
+    MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_GSW_STS),
+    GswRead (MT7988_ETH_GSW_PSR_P3_P0)
+    ));
+}
+
+/**
   The link of the RJ45 ports: the preferred port first, then the others,
   the first one with a link is served.
 **/
@@ -1255,7 +1267,6 @@ Mt7988EthHwLinkUpdate (
 
     if (Hw->ActivePort != MT7988_ETH_NO_PORT) {
       DEBUG ((DEBUG_INFO, "Mt7988Eth: port %u link down\n", Hw->ActivePort));
-      SwitchPortMacDown (Hw, Hw->ActivePort);
       Hw->ActivePort     = MT7988_ETH_NO_PORT;
       Hw->LinkSpeed      = 0;
       Hw->LinkFullDuplex = FALSE;
@@ -1265,10 +1276,6 @@ Mt7988EthHwLinkUpdate (
   }
 
   if ((Port != Hw->ActivePort) || (Speed != Hw->LinkSpeed) || (FullDuplex != Hw->LinkFullDuplex)) {
-    if ((Hw->ActivePort != MT7988_ETH_NO_PORT) && (Hw->ActivePort != Port)) {
-      SwitchPortMacDown (Hw, Hw->ActivePort);
-    }
-
     DEBUG ((
       DEBUG_INFO,
       "Mt7988Eth: port %u link up, %u Mb/s %a duplex%a\n",
@@ -1280,7 +1287,6 @@ Mt7988EthHwLinkUpdate (
     Hw->ActivePort     = Port;
     Hw->LinkSpeed      = Speed;
     Hw->LinkFullDuplex = FullDuplex;
-    SwitchPortMacConfig (Hw, Port, Speed, FullDuplex);
   }
 
   return TRUE;
@@ -1296,6 +1302,14 @@ Mt7988EthHwTransmit (
   MT7988_ETH_DMA_DESC  *Desc;
   UINT8                *Buffer;
   UINTN                Timeout;
+
+  // The second frame: what became of the first one after the whole
+  // retransmit interval of DHCP. The counters are cleared when read, so
+  // this look covers only that first frame.
+  if (mTxLogged && !mTxLoggedLate) {
+    mTxLoggedLate = TRUE;
+    LogTraffic (Hw, "first frame, at the second one");
+  }
 
   if ((Length < 14) || (Length > MT7988_ETH_MAX_FRAME_SIZE)) {
     return EFI_INVALID_PARAMETER;
@@ -1338,47 +1352,23 @@ Mt7988EthHwTransmit (
     }
   }
 
-  // The first frame and every stuck one: where did it stop? The counters
-  // of the frame engine (GDM1), the rings of the DMA and the counters of
-  // the switch (frames received on its CPU port, sent on the RJ45) tell
-  // the frame engine from the bridge from the port. The counters of the
-  // switch are cleared when read.
+  // The first frame and every stuck one: where did it stop? The frame is
+  // looked at 2 ms later, when it has long left the DMA.
   if (!mTxLogged || (Timeout == 5000)) {
-    CONST UINT32  Port = (Hw->ActivePort != MT7988_ETH_NO_PORT) ? Hw->ActivePort : 0;
-
     mTxLogged = TRUE;
     StallUs (2000);
     DEBUG ((
       (Timeout == 5000) ? DEBUG_WARN : DEBUG_INFO,
-      "Mt7988Eth: TX %u bytes to %02x:%02x:%02x:%02x:%02x:%02x type 0x%02x%02x %a after %u us: "
-      "txd2 0x%08x, ADMA ctx %u dtx %u, GDM1 tx %u rx %u, "
-      "switch port %u rx (drop %u filter %u uc %u mc %u bc %u), port %u tx (drop %u uc %u mc %u bc %u), "
-      "PSR 0x%08x, GSW_STS 0x%08x\n",
+      "Mt7988Eth: TX %u bytes to %02x:%02x:%02x:%02x:%02x:%02x type 0x%02x%02x %a after %u us: txd2 0x%08x\n",
       Length,
       ((CONST UINT8 *)Frame)[0], ((CONST UINT8 *)Frame)[1], ((CONST UINT8 *)Frame)[2],
       ((CONST UINT8 *)Frame)[3], ((CONST UINT8 *)Frame)[4], ((CONST UINT8 *)Frame)[5],
       ((CONST UINT8 *)Frame)[12], ((CONST UINT8 *)Frame)[13],
       (Timeout == 5000) ? "timed out" : "done",
       Timeout * 10,
-      Desc->Tx.Txd2,
-      AdmaRead (MT7988_ETH_TX_CTX_IDX (0)),
-      AdmaRead (MT7988_ETH_TX_DTX_IDX (0)),
-      MmioRead32 (MT7988_ETH_FE_BASE + MT7988_ETH_GDM1_CNT + MT7988_ETH_GDM_TX_PKTS),
-      MmioRead32 (MT7988_ETH_FE_BASE + MT7988_ETH_GDM1_CNT + MT7988_ETH_GDM_RX_PKTS),
-      MT7988_ETH_GSW_CPU_PORT,
-      GswRead (MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT) + MT7988_ETH_MIB_RX_DROP),
-      GswRead (MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT) + MT7988_ETH_MIB_RX_FILTER),
-      GswRead (MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT) + MT7988_ETH_MIB_RX_UC),
-      GswRead (MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT) + MT7988_ETH_MIB_RX_MC),
-      GswRead (MT7988_ETH_GSW_MIB (MT7988_ETH_GSW_CPU_PORT) + MT7988_ETH_MIB_RX_BC),
-      Port,
-      GswRead (MT7988_ETH_GSW_MIB (Port) + MT7988_ETH_MIB_TX_DROP),
-      GswRead (MT7988_ETH_GSW_MIB (Port) + MT7988_ETH_MIB_TX_UC),
-      GswRead (MT7988_ETH_GSW_MIB (Port) + MT7988_ETH_MIB_TX_MC),
-      GswRead (MT7988_ETH_GSW_MIB (Port) + MT7988_ETH_MIB_TX_BC),
-      GswRead (MT7988_ETH_GSW_PSR_P3_P0),
-      MmioRead32 (MT7988_ETH_GMAC_BASE + MT7988_ETH_GMAC_GSW_STS)
+      Desc->Tx.Txd2
       ));
+    LogTraffic (Hw, (Timeout == 5000) ? "stuck frame, 2 ms later" : "first frame, 2 ms later");
   }
 
   return (Timeout == 5000) ? EFI_TIMEOUT : EFI_SUCCESS;
