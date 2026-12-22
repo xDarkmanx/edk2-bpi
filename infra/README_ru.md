@@ -133,11 +133,19 @@ docker compose run --rm aptly publish list
 Установщик — это ISO Debian netinst со своим ядром внутри. Контейнер `installer` собирает
 это ядро из исходников (кросс-компилятор, дерево примонтировано только для чтения, сборка
 вне дерева) и делает ISO из ISO Debian того же релиза: ядро кладётся в `install.a64/`,
-модули ядра дописываются в initrd debian-installer, первый пункт меню GRUB — установка
-через последовательную консоль `ttyS0`. В конфигурацию ядра включаются EFI (заглушка,
-сервисы времени выполнения, efivars — установщик работает под UEFI и ставит GRUB),
-iso9660 (он монтирует свой носитель) и device-mapper. Пути — в `.env` (`KERNEL_SRC`,
+модули ядра дописываются в initrd debian-installer ещё одним cpio-архивом, первый пункт
+меню GRUB — установка через последовательную консоль `ttyS0`. В конфигурацию ядра
+включаются EFI (заглушка, сервисы времени выполнения, efivars — установщик работает
+под UEFI и ставит GRUB), iso9660 (он монтирует свой носитель), SCSI CD (образ El Torito
+носителя в ридере карт — это `/dev/sr0`) и device-mapper. Пути — в `.env` (`KERNEL_SRC`,
 `KERNEL_CONFIG`, `DEBIAN_ISO`).
+
+Архив модулей начинается с `lib/modules` и никогда не несёт сам `lib`: initrd Debian
+сделан в разметке merged-usr (`lib -> usr/lib`), а ядро заменяет симлинк каталогом с тем
+же именем, если тот приходит из архива, — вместе со ссылкой пропадает динамический
+загрузчик `/lib/ld-linux-aarch64.so.1`, и `/init` падает с `-2`.
+`installer/check-initrd.py` распаковывает initrd по правилам ядра и проверяет цепочку `/init`:
+`python3 installer/check-initrd.py data/installer/out/initrd-<ver>.gz <ver>`.
 
 ```bash
 docker compose run --rm installer             # ядро, затем ISO

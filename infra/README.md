@@ -138,11 +138,20 @@ The installer is the Debian netinst ISO with the own kernel inside. The `install
 container builds that kernel from the sources (cross compiler, the tree is mounted
 read-only and built out of the tree) and makes the ISO from the Debian ISO of the same
 release: the kernel goes into `install.a64/`, the modules of the kernel are appended to
-the initrd of debian-installer, the first entry of the GRUB menu installs over the
-serial console `ttyS0`. The kernel configuration gets EFI (the stub, the runtime services,
-efivars — the installer runs under UEFI and installs GRUB), iso9660 (it mounts its own
-media) and device-mapper switched on. The paths are in `.env` (`KERNEL_SRC`, `KERNEL_CONFIG`,
-`DEBIAN_ISO`).
+the initrd of debian-installer as one more cpio archive, the first entry of the GRUB menu
+installs over the serial console `ttyS0`. The kernel configuration gets EFI (the stub, the
+runtime services, efivars — the installer runs under UEFI and installs GRUB), iso9660 (it
+mounts its own media), the SCSI CD (the El Torito image of the media in the card reader
+is `/dev/sr0`) and device-mapper switched on. The paths are in `.env` (`KERNEL_SRC`,
+`KERNEL_CONFIG`, `DEBIAN_ISO`).
+
+The archive of the modules starts at `lib/modules` and never carries `lib` itself: the
+initrd of Debian is of the merged-usr layout (`lib -> usr/lib`), and the kernel replaces
+a symlink with a directory of the same name coming from an archive — the dynamic loader
+`/lib/ld-linux-aarch64.so.1` disappears with the link and `/init` fails with `-2`.
+`installer/check-initrd.py` unpacks the initrd with the rules of the kernel and
+resolves the chain of `/init`:
+`python3 installer/check-initrd.py data/installer/out/initrd-<ver>.gz <ver>`.
 
 ```bash
 docker compose run --rm installer             # the kernel, then the ISO

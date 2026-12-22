@@ -43,10 +43,13 @@ build_kernel() {
 	export ARCH=arm64
 	# The installer runs under UEFI and mounts its own media: the EFI stub
 	# with the runtime services (grub-installer needs efivars) and iso9660.
-	# The configuration of the board may lack them, they are switched on
-	# here for the installer kernel only.
+	# The media is read through the card reader: its El Torito image is a
+	# SCSI CD, sr_mod is needed for /dev/sr0. The configuration of the
+	# board may lack them, they are switched on here for the installer
+	# kernel only.
 	"$SRC_LINUX/scripts/config" --file "$obj/.config" \
-		-e EFI -e EFI_STUB -e EFIVAR_FS -e ISO9660_FS -e UDF_FS -e FAT_FS -e VFAT_FS
+		-e EFI -e EFI_STUB -e EFIVAR_FS -e ISO9660_FS -e UDF_FS -e FAT_FS -e VFAT_FS \
+		-e BLK_DEV_SR
 	# The firmware built into the kernel lives in utils/firmware/ of the
 	# tree of the board; a tree without it takes the copies of the image.
 	if [ ! -d "$SRC_LINUX/utils/firmware" ]; then
@@ -87,7 +90,7 @@ build_kernel() {
 }
 
 # The installer initrd with the modules of the own kernel behind it: the
-# initrd of debian-installer is a row of compressed cpio archives, one more
+# kernel unpacks the archives of the initrd one after another, one more
 # with /lib/modules/<ver> makes modprobe work for everything built as a module.
 build_iso() {
 	local tree=/work/iso mods=/work/mods-x image release
@@ -105,7 +108,21 @@ build_iso() {
 		KVER=$(cat "$OUT/version")
 		image="$OUT/vmlinuz-$KVER"
 		tar -C "$mods" -xJf "$OUT/modules-$KVER.tar.xz"
-		(cd "$mods" && find lib -print0 | cpio --null -o -H newc --owner=0:0 2>/dev/null | gzip -9) >/work/modules.cpio.gz
+		# The initrd of the installer is of the merged-usr layout: lib, bin
+		# and sbin are symlinks (lib -> usr/lib) and the files live under
+		# usr/. The archive of the modules starts at lib/modules and never
+		# carries lib itself: the kernel replaces a symlink with a directory
+		# of the same name coming from an archive (clean_path in
+		# init/initramfs.c); an empty lib/ instead of the link loses
+		# /lib/ld-linux-aarch64.so.1 and /init (a shell script starting the
+		# dynamically linked busybox) fails with -2. The links to the build
+		# tree of modules_install are of no use in the initrd.
+		local list
+		list=$(zcat "$tree/install.a64/initrd.gz" | cpio -t 2>/dev/null || true)
+		grep -qx usr/lib/modules <<<"$list" \
+			|| { echo "[installer] the initrd of Debian has no usr/lib/modules: the layout changed" >&2; exit 1; }
+		rm -f "$mods/lib/modules/$KVER/build" "$mods/lib/modules/$KVER/source"
+		(cd "$mods" && find lib/modules -print0 | cpio --null -o -H newc --owner=0:0 2>/dev/null | gzip -9) >/work/modules.cpio.gz
 		log "iso: the modules go into the installer initrd"
 		cat "$tree/install.a64/initrd.gz" /work/modules.cpio.gz >/work/initrd.new
 		install -m 0444 /work/initrd.new "$tree/install.a64/initrd.gz"
@@ -167,12 +184,6 @@ case "$STAGE" in
 		build_kernel
 		build_iso
 		own
-		;;
-	kernel) build_kernel ;;
-	iso) build_iso ;;
-	all)
-		build_kernel
-		build_iso
 		;;
 	*)
 		echo "usage: STAGE=all|kernel|iso [PREBUILT_IMAGE=<Image> KVER=<ver>]" >&2
