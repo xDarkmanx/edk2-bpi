@@ -1091,6 +1091,16 @@ SnfiNandVirtualAddressChange (
   EfiConvertPointer (0x0, &mFvb.BufferPtr);
   EfiConvertPointer (0x0, (VOID **)&mScratchPage);
   EfiConvertPointer (0x0, (VOID **)&mSavedResetSystem);
+  // The methods were copied into the device at start: they are not in the
+  // relocations of the image, so the OS calling the block protocol at
+  // runtime needs them converted here
+  EfiConvertPointer (0x0, (VOID **)&mFvb.FwVolBlockInstance.GetAttributes);
+  EfiConvertPointer (0x0, (VOID **)&mFvb.FwVolBlockInstance.SetAttributes);
+  EfiConvertPointer (0x0, (VOID **)&mFvb.FwVolBlockInstance.GetPhysicalAddress);
+  EfiConvertPointer (0x0, (VOID **)&mFvb.FwVolBlockInstance.GetBlockSize);
+  EfiConvertPointer (0x0, (VOID **)&mFvb.FwVolBlockInstance.Read);
+  EfiConvertPointer (0x0, (VOID **)&mFvb.FwVolBlockInstance.Write);
+  EfiConvertPointer (0x0, (VOID **)&mFvb.FwVolBlockInstance.EraseBlocks);
   Mt7988SnfiConvertPointers (&mSnf);
 }
 

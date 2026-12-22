@@ -41,6 +41,7 @@
   BaseMemoryLib
   CacheMaintenanceLib
   DebugLib
+  DxeServicesTableLib
   IoLib
   MemoryAllocationLib
   Mt7988GpioLib

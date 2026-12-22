@@ -16,6 +16,7 @@
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
+#include <Library/DxeServicesTableLib.h>
 #include <Library/IoLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/Mt7988GpioLib.h>
@@ -71,6 +72,11 @@
 
 #define MT7988_NFI_BASE                0x11001000UL
 #define MT7988_NFI_ECC_BASE            0x11002000UL
+//
+// The two register blocks of the controller as one range of the GCD
+//
+#define MT7988_NFI_RUNTIME_BASE        MT7988_NFI_BASE
+#define MT7988_NFI_RUNTIME_SIZE        (MT7988_NFI_ECC_BASE + SIZE_4KB - MT7988_NFI_BASE)
 
 //
 // SNFI pads: pins 22..27, function 2 ("snfi" group of pinctrl-mt7988.c)
@@ -95,6 +101,44 @@ ClrSetBits32 (
   )
 {
   MmioWrite32 (Address, (MmioRead32 (Address) & ~Clear) | Set);
+}
+
+/**
+  Make the registers of the controller visible to the runtime services of
+  the OS.
+
+  The flash is written at runtime too (the UEFI variables of the OS). The
+  OS maps only the memory that carries EFI_MEMORY_RUNTIME in the EFI memory
+  map, and by new virtual addresses: the registers must be declared here,
+  and the pointers to them are converted in Mt7988SnfiConvertPointers().
+  Without it the first erase from the OS takes a paging request in the EFI
+  runtime service (seen on the board: pstore at a kernel panic).
+**/
+STATIC
+VOID
+SnfiRuntimeMemory (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+
+  Status = gDS->AddMemorySpace (
+                  EfiGcdMemoryTypeMemoryMappedIo,
+                  MT7988_NFI_RUNTIME_BASE,
+                  MT7988_NFI_RUNTIME_SIZE,
+                  EFI_MEMORY_UC | EFI_MEMORY_RUNTIME | EFI_MEMORY_XP
+                  );
+  if (EFI_ERROR (Status)) {
+    // Already in the GCD: only the attributes are left to set
+    DEBUG ((DEBUG_WARN, "Snfi: NFI memory space not added: %r\n", Status));
+  }
+
+  Status = gDS->SetMemorySpaceAttributes (
+                  MT7988_NFI_RUNTIME_BASE,
+                  MT7988_NFI_RUNTIME_SIZE,
+                  EFI_MEMORY_UC | EFI_MEMORY_RUNTIME | EFI_MEMORY_XP
+                  );
+  ASSERT_EFI_ERROR (Status);
 }
 
 /**
@@ -247,6 +291,7 @@ Mt7988SnfiInit (
   *Snf = NULL;
 
   SnfiPlatformSetup ();
+  SnfiRuntimeMemory ();
 
   Ret = mtk_snand_init (NULL, &mMt7988SnfiPlatdata, Snf);
   if (Ret != 0) {
@@ -291,6 +336,13 @@ Mt7988SnfiConvertPointers (
   }
 
   EfiConvertPointer (0x0, (VOID **)Snf);
+  // The registers, and the tables and the model name of the image of the
+  // driver: at runtime everything is addressed by the new virtual addresses
+  EfiConvertPointer (0x0, (VOID **)&(*Snf)->nfi_base);
+  EfiConvertPointer (0x0, (VOID **)&(*Snf)->ecc_base);
+  EfiConvertPointer (0x0, (VOID **)(VOID *)&(*Snf)->nfi_soc);
+  EfiConvertPointer (0x0, (VOID **)(VOID *)&(*Snf)->ecc_soc);
+  EfiConvertPointer (0x0, (VOID **)(VOID *)&(*Snf)->model);
   EfiConvertPointer (0x0, (VOID **)&(*Snf)->page_cache);
   EfiConvertPointer (0x0, (VOID **)&(*Snf)->buf_cache);
   EfiConvertPointer (0x0, (VOID **)&(*Snf)->sect_bf);
