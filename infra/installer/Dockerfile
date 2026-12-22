@@ -11,11 +11,10 @@ LABEL org.opencontainers.image.description="Cross build of the arm64 kernel and 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && \
     apt-get -y --no-install-recommends install \
-        gcc libc6-dev gcc-aarch64-linux-gnu make bc flex bison libssl-dev libelf-dev dwarves \
+        gcc libc6-dev gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+        make bc flex bison libssl-dev libelf-dev dwarves \
         ccache rsync cpio xz-utils xorriso mtools file ca-certificates wget \
         build-essential debhelper kmod libdw-dev python3 rsync && \
-    dpkg --add-architecture arm64 && apt-get update && \
-    apt-get -y --no-install-recommends install libssl-dev:arm64 && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # The firmware the kernel configuration builds in (EXTRA_FIRMWARE): newer

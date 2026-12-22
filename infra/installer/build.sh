@@ -70,9 +70,15 @@ build_kernel() {
 	tar -C "$mods" -cJf "$OUT/modules-$KVER.tar.xz" lib/modules
 	log "kernel: the package (bindeb-pkg)"
 	mkdir -p /work/debs
+	# The build dependencies are checked for the arm64 host (libssl-dev of
+	# another architecture); they are all here for the build, the check is
+	# skipped. Only the kernel image package is kept: headers and the rest
+	# are of no use for the repository.
+	# The packages land in the directory above the object tree.
 	if make -C "$SRC_LINUX" O="$obj" -j"$JOBS" bindeb-pkg \
-		KDEB_PKGVERSION="1" KDEB_DESTDIR=/work/debs >"$OUT/bindeb-pkg.log" 2>&1; then
-		mv /work/debs/linux-image-*.deb "$OUT/"
+		KDEB_PKGVERSION="$KVER-1" DPKG_FLAGS=--no-check-builddeps \
+		>"$OUT/bindeb-pkg.log" 2>&1; then
+		mv /work/linux-image-*.deb "$OUT/"
 		log "kernel: $(ls "$OUT"/linux-image-*.deb)"
 	else
 		log "kernel: bindeb-pkg failed, see bindeb-pkg.log (the kernel and the ISO are not affected)"
@@ -123,7 +129,7 @@ insmod gzio
 
 menuentry 'Install (serial console: ttyS0, 115200)' {
     set background_color=black
-    linux    /install.a64/vmlinuz  --- quiet console=ttyS0,115200n8
+    linux    /install.a64/vmlinuz  console=ttyS0,115200n8 earlycon=uart8250,mmio32,0x11000000 keep_bootcon ignore_loglevel
     initrd   /install.a64/initrd.gz
 }
 G
