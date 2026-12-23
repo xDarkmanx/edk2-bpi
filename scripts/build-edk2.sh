@@ -75,6 +75,21 @@ unset EDK_TOOLS_PATH
 source edksetup.sh --reconfig >/dev/null
 [ -n "${EDK_TOOLS_PATH}" ] || log_error "edksetup.sh did not find BaseTools (EDK_TOOLS_PATH is empty)"
 
+# === 2b. Stale device tree ===
+# The DTB rule of EDK2 depends on the .dts of the board only, not on the
+# .dtsi files it includes: an incremental build keeps the old DTB when only
+# a .dtsi changed (23.12.2026: the sram node of the ethernet reached the
+# board one build late). Drop the compiled DTB when a source is newer.
+DTS_DIR="${EDK2_PLATFORM_DIR}/Platform/BananaPi/BPI-R4/DeviceTree"
+DTB_GLOB="${EDK2_SRC_DIR}/Build/${PLATFORM_NAME}/${EDK2_BUILD}_${TOOLCHAIN}/AARCH64/Platform/BananaPi/BPI-R4/DeviceTree/*/OUTPUT/devicetree/*.dtb"
+for dtb in ${DTB_GLOB}; do
+    [ -f "${dtb}" ] || continue
+    if find "${DTS_DIR}" -newer "${dtb}" | grep -q .; then
+        rm -f "${dtb}"
+        log_info "Device tree sources are newer than the DTB, it is built again"
+    fi
+done
+
 # === 3. Platform build ===
 log_info "Building platform ${PLATFORM_NAME} (takes a few minutes)..."
 if ! build \
@@ -95,6 +110,14 @@ FV_FILE="${BUILD_FV}/BL33_AP_UEFI.Fv"
 
 cp "${FV_FILE}" "${OUT_DIR}/BL33_AP_UEFI.Fv"
 [ -f "${BUILD_FV}/BL33_AP_UEFI.map" ] && cp "${BUILD_FV}/BL33_AP_UEFI.map" "${OUT_DIR}/BL33_AP_UEFI.map"
+
+# The device tree must not be older than its sources (see 2b)
+for dtb in ${DTB_GLOB}; do
+    [ -f "${dtb}" ] || log_error "DTB of the board not found under ${EDK2_SRC_DIR}/Build/${PLATFORM_NAME}"
+    if find "${DTS_DIR}" -newer "${dtb}" | grep -q .; then
+        log_error "DTB ${dtb} is older than the device tree sources"
+    fi
+done
 
 FV_SIZE=$(stat -c%s "${OUT_DIR}/BL33_AP_UEFI.Fv")
 FV_MAX=$(( 16 * 1024 * 1024 ))
