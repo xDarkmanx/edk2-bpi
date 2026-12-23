@@ -16,6 +16,9 @@
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
+// The header declares gDS only: the types of the DXE services and of the GCD
+// come from PiDxe.h (the way PL031RealTimeClockLib does)
+#include <PiDxe.h>
 #include <Library/DxeServicesTableLib.h>
 #include <Library/IoLib.h>
 #include <Library/MemoryAllocationLib.h>
