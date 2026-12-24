@@ -1368,7 +1368,6 @@
 				<&apmixedsys CLK_APMIXED_SGMPLL>;
 			mediatek,ethsys = <&ethsys>;
 			mediatek,infracfg = <&topmisc>;
-			sram = <&eth_sram>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 
@@ -1410,15 +1409,6 @@
 					phy-mode = "internal";
 				};
 			};
-		};
-
-		/* Rings of the mainline mtk_eth_soc driver (of_gen_pool_get "sram"). */
-		eth_sram: sram@15400000 {
-			compatible = "mmio-sram";
-			reg = <0 0x15400000 0 0x200000>;
-			#address-cells = <1>;
-			#size-cells = <1>;
-			ranges = <0 0x15400000 0 0x200000>;
 		};
 
         hnat: hnat@15000000 {

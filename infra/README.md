@@ -153,16 +153,6 @@ a symlink with a directory of the same name coming from an archive — the dynam
 resolves the chain of `/init`:
 `python3 installer/check-initrd.py data/installer/out/initrd-<ver>.gz <ver>`.
 
-**The installer gets the RJ45 ports, not SFP+.** The mainline driver has no USXGMII
-PCS for the XGMAC of the MT7988 and does not list USXGMII among the interfaces of
-these MACs: with the SFP+ MACs (`gmac1`, `gmac2`) enabled, `phylink_create()` fails
-and the whole controller does not probe. The build puts the overlays of
-`installer/overlays/` (`mtk-mainline-no-sfp` disables the two MACs) into the EFI
-image of the ISO as `\dtb\overlays\*.dtbo`: the firmware of the board applies them
-to its DTB when it starts an image from that file system, so the installer kernel
-sees the four RJ45 ports of the built-in switch as DSA ports, and the system of
-the board keeps the SFP+ ports with its own driver.
-
 ```bash
 docker compose run --rm installer             # the kernel, then the ISO
 STAGE=iso docker compose run --rm installer   # the ISO alone, from the kernel built before
