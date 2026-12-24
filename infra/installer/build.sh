@@ -12,6 +12,7 @@
 #                  initrd-<ver>.gz (the installer initrd with the modules),
 #                  linux-image-<ver>_*.deb and netrix-<ver>-<release>-arm64-netinst.iso
 #   /cache         ccache of the compiler (rebuilds)
+#   /overlays      device tree overlays (.dts) of the installer, add_overlays()
 #
 # STAGE=all|kernel|iso  what to build (default all)
 # PREBUILT_IMAGE=<path> an existing kernel Image for the iso stage
@@ -28,6 +29,37 @@ PREBUILT_IMAGE=${PREBUILT_IMAGE:-}
 KVER=""
 
 log() { echo "[installer] $*"; }
+
+# Device tree overlays of the installer into the EFI image of the ISO.
+#
+# The firmware of the board applies \dtb\overlays\*.dtbo from the file
+# system of the image it starts, and the image it starts from the ISO is
+# GRUB in the El Torito image (boot/grub/efi.img): the overlays go there
+# and reach the installer kernel only. The El Torito image of Debian is
+# full, a bigger one is made with the same content.
+add_overlays() {
+	local img="$1" work=/work/efi new=/work/efi.img dts size
+
+	rm -rf "$work"
+	mkdir -p "$work/tree" "$work/dtb/overlays"
+	for dts in /overlays/*.dts; do
+		[ -f "$dts" ] || continue
+		dtc -@ -I dts -O dtb -o "$work/dtb/overlays/$(basename "${dts%.dts}").dtbo" "$dts"
+		log "iso: overlay $(basename "$dts") into the EFI image"
+	done
+	[ -n "$(ls "$work/dtb/overlays")" ] || return 0
+
+	# The content of the original image; its size in KiB plus room for the
+	# overlays, a whole number of MiB (El Torito wants multiples of 2048)
+	mcopy -i "$img" -s -n ::/efi "$work/tree/"
+	size=$(( ($(stat -c%s "$img") / 1024 + 2048 + 1023) / 1024 * 1024 ))
+	mkfs.vfat -C -n ESP "$new" "$size"
+	mcopy -i "$new" -s "$work/tree/efi" ::/
+	mmd -i "$new" ::/dtb ::/dtb/overlays
+	mcopy -i "$new" "$work"/dtb/overlays/*.dtbo ::/dtb/overlays/
+	install -m 0444 "$new" "$img"
+	log "iso: EFI image $(( $(stat -c%s "$img") / 1048576)) MiB with $(ls "$work/dtb/overlays" | wc -l) overlay(s)"
+}
 
 # Debian release of the ISO from its .disk/info: "Debian GNU/Linux 13.8.0 ..."
 iso_release() {
@@ -133,6 +165,7 @@ build_iso() {
 	log "iso: kernel $image ($KVER) into install.a64"
 	install -m 0444 "$image" "$tree/install.a64/vmlinuz"
 	install -m 0444 "$image" "$tree/install.a64/gtk/vmlinuz"
+	add_overlays "$tree/boot/grub/efi.img"
 
 	# The board has no monitor: the serial console becomes the first entry.
 	local cfg="$tree/boot/grub/grub.cfg"

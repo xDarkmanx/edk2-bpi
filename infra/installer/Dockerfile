@@ -13,7 +13,8 @@ RUN apt-get update && \
     apt-get -y --no-install-recommends install \
         gcc libc6-dev gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
         make bc flex bison libssl-dev libelf-dev dwarves \
-        ccache rsync cpio xz-utils xorriso mtools file ca-certificates wget \
+        ccache rsync cpio xz-utils xorriso mtools dosfstools device-tree-compiler \
+        file ca-certificates wget \
         build-essential debhelper kmod libdw-dev python3 rsync && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
@@ -30,4 +31,5 @@ RUN set -e; base=https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-
     sha256sum -c /tmp/fw.sha
 
 COPY build.sh /usr/local/bin/netrix-installer-build
+COPY overlays/ /overlays/
 ENTRYPOINT ["netrix-installer-build"]

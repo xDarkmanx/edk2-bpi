@@ -147,6 +147,14 @@ docker compose run --rm aptly publish list
 `installer/check-initrd.py` распаковывает initrd по правилам ядра и проверяет цепочку `/init`:
 `python3 installer/check-initrd.py data/installer/out/initrd-<ver>.gz <ver>`.
 
+**Установщик получает порты RJ45, а не SFP+.** В mainline-драйвере нет USXGMII-PCS для XGMAC
+MT7988 и USXGMII не входит в список интерфейсов этих MAC: при включённых MAC SFP+ (`gmac1`,
+`gmac2`) `phylink_create()` падает, и контроллер целиком не зондится. Сборка кладёт оверлеи
+из `installer/overlays/` (`mtk-mainline-no-sfp` выключает оба MAC) в EFI-образ ISO как
+`\dtb\overlays\*.dtbo`: прошивка платы применяет их к своему DTB при запуске образа с этой
+файловой системы, поэтому ядро установщика видит четыре порта RJ45 встроенного свитча как
+порты DSA, а система платы сохраняет порты SFP+ со своим драйвером.
+
 ```bash
 docker compose run --rm installer             # ядро, затем ISO
 STAGE=iso docker compose run --rm installer   # только ISO из уже собранного ядра
