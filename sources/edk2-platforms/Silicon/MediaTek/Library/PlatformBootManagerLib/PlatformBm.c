@@ -736,6 +736,168 @@ RemoveStaleFvFileOptions (
   EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
 }
 
+/**
+  Look for an FvFile in every firmware volume of the system.
+
+  @param[in] FileGuid  The GUID of the file.
+
+  @retval TRUE   A firmware volume carries the file.
+  @retval FALSE  No firmware volume carries the file.
+**/
+STATIC
+BOOLEAN
+FvFileInFirmware (
+  IN EFI_GUID  *FileGuid
+  )
+{
+  EFI_STATUS                     Status;
+  EFI_FIRMWARE_VOLUME2_PROTOCOL  *FvProtocol;
+  EFI_HANDLE                     *FvHandles;
+  UINTN                          FvHandleCount;
+  UINTN                          FvIndex;
+  UINTN                          BufferSize;
+  EFI_FV_FILETYPE                FileType;
+  EFI_FV_FILE_ATTRIBUTES         FileAttributes;
+  UINT32                         AuthenticationStatus;
+  BOOLEAN                        Found;
+
+  FvHandles     = NULL;
+  FvHandleCount = 0;
+  Status        = gBS->LocateHandleBuffer (
+                        ByProtocol,
+                        &gEfiFirmwareVolume2ProtocolGuid,
+                        NULL,
+                        &FvHandleCount,
+                        &FvHandles
+                        );
+  if (EFI_ERROR (Status)) {
+    return FALSE;
+  }
+
+  Found = FALSE;
+  for (FvIndex = 0; (FvIndex < FvHandleCount) && !Found; FvIndex++) {
+    Status = gBS->HandleProtocol (
+                    FvHandles[FvIndex],
+                    &gEfiFirmwareVolume2ProtocolGuid,
+                    (VOID **)&FvProtocol
+                    );
+    if (EFI_ERROR (Status)) {
+      continue;
+    }
+
+    //
+    // Buffer==NULL means we request metadata only: BufferSize, FileType,
+    // FileAttributes. The call fails when the volume does not carry the file.
+    //
+    Status = FvProtocol->ReadFile (
+                           FvProtocol,
+                           FileGuid,
+                           NULL,
+                           &BufferSize,
+                           &FileType,
+                           &FileAttributes,
+                           &AuthenticationStatus
+                           );
+    if (!EFI_ERROR (Status)) {
+      Found = TRUE;
+    }
+  }
+
+  FreePool (FvHandles);
+  return Found;
+}
+
+/**
+  Remove the boot options that end with FvFile(...) which no firmware volume
+  carries.
+
+  The nodes before FvFile(...) are handed to the driver the FvFile names when
+  the option is started (the URI boot option of HttpBootDxe is built this
+  way). When the driver is not built into the firmware any more, the option
+  cannot start: remove it, otherwise it stays in the Boot Manager menu for
+  good. Options that point into a firmware volume are looked at by
+  RemoveStaleFvFileOptions() and are skipped here.
+**/
+STATIC
+VOID
+RemoveStaleFvFileTailOptions (
+  VOID
+  )
+{
+  EFI_BOOT_MANAGER_LOAD_OPTION  *BootOptions;
+  UINTN                         BootOptionCount;
+  UINTN                         Index;
+
+  BootOptions = EfiBootManagerGetLoadOptions (
+                  &BootOptionCount,
+                  LoadOptionTypeBoot
+                  );
+  for (Index = 0; Index < BootOptionCount; ++Index) {
+    EFI_DEVICE_PATH_PROTOCOL  *Node;
+    EFI_STATUS                Status;
+
+    Node = BootOptions[Index].FilePath;
+    if ((Node == NULL) || IsDevicePathEnd (Node)) {
+      continue;
+    }
+
+    if (((DevicePathType (Node) == HARDWARE_DEVICE_PATH) &&
+         (DevicePathSubType (Node) == HW_MEMMAP_DP)) ||
+        ((DevicePathType (Node) == MEDIA_DEVICE_PATH) &&
+         (DevicePathSubType (Node) == MEDIA_PIWG_FW_VOL_DP)))
+    {
+      //
+      // MemoryMapped(...)/FvFile(...) or Fv(...)/FvFile(...).
+      //
+      continue;
+    }
+
+    while (!IsDevicePathEnd (NextDevicePathNode (Node))) {
+      Node = NextDevicePathNode (Node);
+    }
+
+    if ((DevicePathType (Node) != MEDIA_DEVICE_PATH) ||
+        (DevicePathSubType (Node) != MEDIA_PIWG_FW_FILE_DP))
+    {
+      continue;
+    }
+
+    if (FvFileInFirmware (
+          &((MEDIA_FW_VOL_FILEPATH_DEVICE_PATH *)Node)->FvFileName
+          ))
+    {
+      continue;
+    }
+
+    Status = EfiBootManagerDeleteLoadOptionVariable (
+               BootOptions[Index].OptionNumber,
+               LoadOptionTypeBoot
+               );
+    DEBUG_CODE (
+      CHAR16 *DevicePathString;
+
+      DevicePathString = ConvertDevicePathToText (
+                           BootOptions[Index].FilePath,
+                           FALSE,
+                           FALSE
+                           );
+      DEBUG ((
+        EFI_ERROR (Status) ? DEBUG_WARN : DEBUG_VERBOSE,
+        "%a: removing stale Boot#%04x %s: %r\n",
+        __FUNCTION__,
+        (UINT32)BootOptions[Index].OptionNumber,
+        DevicePathString == NULL ? L"<unavailable>" : DevicePathString,
+        Status
+        ));
+      if (DevicePathString != NULL) {
+        FreePool (DevicePathString);
+      }
+      );
+  }
+
+  EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
+}
+
 STATIC
 VOID
 PlatformRegisterOptionsAndKeys (
@@ -752,6 +914,7 @@ PlatformRegisterOptionsAndKeys (
   GetPlatformOptions ();
 
   RemoveStaleFvFileOptions ();
+  RemoveStaleFvFileTailOptions ();
 
   //
   // Register ENTER as CONTINUE key

@@ -26,6 +26,8 @@ Two states are told apart below:
   decompression buffer to 8 MiB. A FIP with EDK2 boots with this BL2 only.
 - The SD image: a GPT with `bl2`, `u-boot-env`, `factory` and `fip`; 24 MiB, the firmware only,
   no ESP (the OS partitions are created by the installer) — **verified**, every run boots from it.
+- Stale boot options are dropped at boot: an option whose `FvFile(...)` is not in the firmware any more
+  (for example "Install OS (HTTP)" left by the network firmware) is deleted from the variable store.
 
 ### Storage
 
