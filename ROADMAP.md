@@ -3,7 +3,7 @@
 English | [Русская версия](ROADMAP_ru.md)
 
 What is done in edk2-bpi, what the board shows today, and what comes next. State of
-2026-12-24, the code at 8571eba. The day-to-day instructions live in the documents named
+2026-12-27, the code at 5356b66. The day-to-day instructions live in the documents named
 at the bottom; this file follows the milestones only and is updated together with its
 Russian twin.
 
@@ -69,24 +69,20 @@ Two states are told apart below:
 
 ### Network
 
-- `Mt7988EthDxe` (2026-12-21): gmac0 on the USXGMII path to the built-in switch, the RJ45 "WAN" jack
-  is port 0 of the switch, an SNP device with the MAC from the ID EEPROM (1004bc8 … edf95e7); the clocks
-  and the order of the reset follow U-Boot.
-- The IPv4 stack over it (DHCP, DNS, HTTP boot), `RngDxe` and `Hash2DxeCrypto`, which the stack insists
-  on (d1b8e11), the boot option "Install OS (HTTP)" with the URI in the `HttpBootUri` variable. Plain
-  HTTP: no TLS, no PXE, no IPv6.
-- On the board (runs 8–10, 2026-12-22): the link on port 0 at 1000/FD, the DHCP discover leaves the
-  switch, frames from the segment are received — **DHCP times out**: the answer is either not sent or
-  lost on the way. The log of 29d0e28 (the IPv4 frames of DHCP described) is **written** and waits for
-  the next run.
-- Found on the way: MDIO through the switch (`GSW PHY_IAC`) is not usable on this board — the registers
-  of the GPHYs are not written, the link state comes from the side-band registers.
+- The network driver of the firmware (`Mt7988EthDxe`: gmac0 on the USXGMII path to the built-in switch,
+  the RJ45 "WAN" jack, an SNP device) with the IPv4 stack and the HTTP boot option — **removed
+  2026-12-27** (5356b66). It had brought the link up and passed the frames both ways (runs 8–10,
+  2026-12-22), but DHCP never completed, and the remote installation was dropped: the installer and the
+  OS bring their own driver up through the device tree.
+- Found on the way, kept for whoever returns to it: MDIO through the switch (`GSW PHY_IAC`) is not usable
+  on this board — the registers of the GPHYs are not written, the link state comes from the side-band
+  registers.
 
 ### Installer and infrastructure
 
 - `infra/`: the stack of the repository server (aptly, the gateway, Caddy) on plain Docker Compose,
-  `make infra-build|up|down|logs|ps|clean`; the files of HTTP Boot are served from `/boot/` over plain
-  HTTP (11f2013, 8cbee7d).
+  `make infra-build|up|down|logs|ps|clean` (11f2013, 8cbee7d). Its HTTP Boot part (the files under
+  `/boot/`) is not used any more — see the decision below.
 - The builder of the installer (`infra/installer`, 2026-12-22): cross-builds the arm64 kernel from the
   sources and makes a Debian netinst ISO with it — the kernel replaces `install.a64/vmlinuz`, its
   modules are appended to the initrd of debian-installer, the first GRUB entry installs over the serial
@@ -100,6 +96,9 @@ Two states are told apart below:
   hid the SFP+ MACs from the installer was reverted. The kernel of the installer is built from the tree
   of the board with its own `mt7988_eth` driver — **in progress**: the builder is being switched to the
   kernel tree of the board (6.12.92-netrix).
+- The decision of 2026-12-27: the system is installed locally. The installer ISO is booted from the USB
+  card reader or the SD card, the remote (HTTP Boot) installation is dropped, the network driver left
+  the firmware (5356b66).
 
 ### Build and repository
 
@@ -125,15 +124,15 @@ Two states are told apart below:
 - eMMC is not supported: MSDC0 is shared with the SD slot, a pin switch and the eMMC initialisation
   (CMD1, 8 bit) are needed.
 - The interface is text over UART; the board has no HDMI output.
-- The network in UEFI: DHCP does not complete (see above).
+- No network in UEFI: the driver was removed (see above); the firmware boots from the SD card and USB only.
 
 ## Next
 
-1. The installer on the board: the kernel of the board in the ISO (in progress), the network of the
-   installer on the RJ45 ports, the menu on ttyS0; the installer leaves `bl2`, `fip` and `uefi-nv` alone.
-2. DHCP in UEFI: find where the answer is lost with the log of 29d0e28; then HTTP Boot end to end — the
-   `.deb` of the kernel in the repository, the preseed and the files in `data/boot`, the item "Install OS"
-   on the Front Page and an HII form for the URL. The domain of the server is yet to be chosen.
+1. The installer on the board: the kernel of the board in the ISO (in progress), the ISO booted from the
+   USB card reader or the SD card, the network of the installer on its own driver, the menu on ttyS0; the
+   installer leaves `bl2`, `fip` and `uefi-nv` alone.
+2. The fixups of U-Boot in the published DTB: the MAC addresses from the ID EEPROM in the `gmac0..2`
+   nodes (the kernel gets random ones under the firmware) and the ramoops node at 0x42ff0000.
 3. Powering off through the PMIC RT5190A instead of the panic of BL31.
 4. Four CPUs in Linux with the TF-A pin of 2026 (PSCI `CPU_ON`) — not checked yet.
 5. An OS booted from the NVMe SSD, once the installer can put the ESP on it.
@@ -148,4 +147,4 @@ Two states are told apart below:
 - [README.md](README.md) — the status, the build, the layout of the card;
 - [docs/installation.md](docs/installation.md), [docs/usage.md](docs/usage.md),
   [docs/development.md](docs/development.md);
-- [infra/README.md](infra/README.md) — the repository server and the files of HTTP Boot.
+- [infra/README.md](infra/README.md) — the repository server.
