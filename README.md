@@ -41,7 +41,7 @@ Not yet:
 - variables surviving the vendor image: its UBI partition covers the whole SPI NAND after 2 MiB, so once the
   vendor loader or its OS has run, the variables are gone (the firmware then starts an empty store);
 - eMMC (the MSDC0 bus is shared with the SD slot — needs a pin switch and driver work);
-- network: the WAN jack with DHCP and HTTP boot is written, but not verified on the board yet; graphics.
+- network (SNP/HTTP Boot), graphics.
 
 ## Components and versions
 

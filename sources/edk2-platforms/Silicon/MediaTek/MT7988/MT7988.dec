@@ -21,10 +21,6 @@
 
 [Guids]
   gMT7988TokenSpaceGuid = { 0x2f8c4e6a, 0x7b1d, 0x4c93, { 0xa5, 0xe2, 0x8d, 0x0b, 0x3f, 0x6c, 0x1a, 0x97 } }
-  # Hardware node of the device path of gmac0 (Mt7988EthDxe)
-  gMt7988EthDeviceGuid  = { 0x4a7c1e92, 0x3b5d, 0x4f8a, { 0x9c, 0x2e, 0x6d, 0x1b, 0xf0, 0x53, 0xa8, 0x7c } }
-  # Namespace of the HttpBootUri variable of the "Install OS (HTTP)" boot option
-  gMt7988NetBootGuid    = { 0x7d3e59c1, 0x2a84, 0x4e7b, { 0xb6, 0x1d, 0x0c, 0x4f, 0x92, 0xe5, 0x38, 0xa9 } }
 
 [PcdsFixedAtBuild]
   #
@@ -60,14 +56,3 @@
   # little-endian, then Data4; BaseTools does not parse the C initialiser form)
   #
   gMT7988TokenSpaceGuid.PcdDeviceTreeFileGuid|{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}|VOID*|0x00000009
-  #
-  # Ethernet (Mt7988EthDxe): the RJ45 port served, one of the four ports of
-  # the built-in switch (port 0 of the switch is the WAN jack of the BPI-R4).
-  #
-  gMT7988TokenSpaceGuid.PcdMt7988EthSwitchPort|0|UINT8|0x0000000A
-  #
-  # URI of the "Install OS (HTTP)" boot option (IPv4, address through DHCP,
-  # plain HTTP). The HttpBootUri variable of gMt7988NetBootGuid overrides it;
-  # the server is the decision of the board (domain of the OS installer).
-  #
-  gMT7988TokenSpaceGuid.PcdHttpBootUri|"http://netrix-install/boot/grubaa64.efi"|VOID*|0x0000000B

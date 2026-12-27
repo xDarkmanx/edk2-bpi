@@ -35,7 +35,6 @@
   MdeModulePkg/MdeModulePkg.dec
   MdePkg/MdePkg.dec
   ShellPkg/ShellPkg.dec
-  Silicon/MediaTek/MT7988/MT7988.dec
 
 [LibraryClasses]
   BaseLib
@@ -58,7 +57,6 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString
   gEfiMdePkgTokenSpaceGuid.PcdDefaultTerminalType
-  gMT7988TokenSpaceGuid.PcdHttpBootUri
 
 [Pcd]
   gEfiMdePkgTokenSpaceGuid.PcdPlatformBootTimeOut
@@ -81,7 +79,6 @@
   gEfiEndOfDxeEventGroupGuid
   gEfiTtyTermGuid
   gUefiShellFileGuid
-  gMt7988NetBootGuid
 
 [Protocols]
   gEdkiiNonDiscoverableDeviceProtocolGuid
@@ -91,6 +88,5 @@
   gEfiLoadedImageProtocolGuid
   gEfiPciRootBridgeIoProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
-  gEfiSimpleNetworkProtocolGuid
   gEsrtManagementProtocolGuid
   gPlatformBootManagerProtocolGuid

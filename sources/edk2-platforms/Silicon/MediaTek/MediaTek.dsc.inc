@@ -60,30 +60,6 @@
 
 !include MdePkg/MdeLibs.dsc.inc
 
-  #
-  # Network stack of NetworkPkg on top of the Ethernet driver of the SoC
-  # (Mt7988EthDxe provides the simple network protocol): IPv4 only, DHCP,
-  # DNS and HTTP boot over plain HTTP - no TLS, no PXE, no iSCSI. The
-  # modules and their library instances come from Network.dsc.inc.
-  #
-  # MdeLibs.dsc.inc ends in its [LibraryClasses] section: the switches have
-  # to go into an explicit [Defines], otherwise the include below applies its
-  # own defaults (TLS, IPv6, PXE) and TlsDxe asks for a crypto library.
-  #
-[Defines]
-  DEFINE NETWORK_SNP_ENABLE              = FALSE
-  DEFINE NETWORK_VLAN_ENABLE             = FALSE
-  DEFINE NETWORK_IP4_ENABLE              = TRUE
-  DEFINE NETWORK_IP6_ENABLE              = FALSE
-  DEFINE NETWORK_TLS_ENABLE              = FALSE
-  DEFINE NETWORK_ALLOW_HTTP_CONNECTIONS  = TRUE
-  DEFINE NETWORK_HTTP_ENABLE             = FALSE
-  DEFINE NETWORK_HTTP_BOOT_ENABLE        = TRUE
-  DEFINE NETWORK_ISCSI_ENABLE            = FALSE
-  DEFINE NETWORK_PXE_BOOT_ENABLE         = FALSE
-
-!include NetworkPkg/Network.dsc.inc
-
 ################################################################################
 #
 # Library Class section - list of all common Library Classes needed by the platform.
@@ -167,20 +143,6 @@
   GptLib|MdeModulePkg/Library/GptLib/GptLib.inf
   ArmTransferListLib|ArmPkg/Library/ArmTransferListLib/ArmTransferListLib.inf
   TimerLib|ArmPkg/Library/ArmArchTimerLib/ArmArchTimerLib.inf
-  #
-  # Protocols the network stack of NetworkPkg insists on: DxeNetLib has the
-  # EFI RNG protocol in its [Depex] and TcpDxe does not start without the
-  # hash service binding protocol ("Platform is expected to publish the
-  # hash service binding protocol to support TCP"). RngDxe and
-  # Hash2DxeCrypto provide them. The Cortex-A73 has no FEAT_RNG, so the
-  # random numbers come from the timer through BaseRngLibTimerLib (and from
-  # the TRNG firmware interface, should BL31 offer one); SHA-384/512 of the
-  # hash protocol are the reason for OpenSSL.
-  #
-  RngLib|MdeModulePkg/Library/BaseRngLibTimerLib/BaseRngLibTimerLib.inf
-  OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibCrypto.inf
-  IntrinsicLib|CryptoPkg/Library/IntrinsicLib/IntrinsicLib.inf
-  BaseCryptLib|CryptoPkg/Library/BaseCryptLib/BaseCryptLib.inf
 
   # UART: generic 16550 over MMIO with a 32-bit register stride (MTK HSUART)
   SerialPortLib|MdeModulePkg/Library/BaseSerialPortLib16550/BaseSerialPortLib16550.inf
@@ -241,9 +203,6 @@
   Mt7988I2cLib|Silicon/MediaTek/MT7988/Library/Mt7988I2cLib/Mt7988I2cLib.inf
   Mt7988SnfiLib|Silicon/MediaTek/MT7988/Library/Mt7988SnfiLib/Mt7988SnfiLib.inf
   TlvEepromLib|Silicon/MediaTek/MT7988/Library/TlvEepromLib/TlvEepromLib.inf
-  # The MAC addresses of the GMACs; the board DSC replaces this with its
-  # own instance (BPI-R4: the ID EEPROM).
-  Mt7988EthPlatformLib|Silicon/MediaTek/MT7988/Library/Mt7988EthPlatformLibNull/Mt7988EthPlatformLibNull.inf
   # Front page banner layout of UiApp (class added to UiApp by patches/edk2/0001)
   FrontPageCustomizeLib|Platform/BananaPi/BPI-R4/Library/BpiR4FrontPageLib/BpiR4FrontPageLib.inf
 
@@ -331,17 +290,9 @@
   gEmbeddedTokenSpaceGuid.PcdPrePiProduceMemoryTypeInformationHob|TRUE
 
   gEfiMdeModulePkgTokenSpaceGuid.PcdTurnOffUsbLegacySupport|TRUE
+
 [PcdsFixedAtBuild.common]
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"$(FIRMWARE_VER)"
-  #
-  # DxeNetLib would otherwise insist on the "secure" RNG algorithms of the EFI
-  # RNG protocol: on AArch64 that is the TRNG firmware interface, which BL31
-  # of the MT7988 does not offer, and Udp4Dxe, TcpDxe and Ip4Dxe refuse to
-  # start without a random number (21.12.2026, fifth board run). The default
-  # algorithm of RngDxe is the timer based RngLib: enough for DHCP
-  # transaction IDs and TCP sequence numbers of a firmware.
-  #
-  gEfiMdePkgTokenSpaceGuid.PcdEnforceSecureRngAlgorithms|FALSE
 
   #
   # IO is mapped to memory space, so we use the same size of
@@ -588,16 +539,6 @@
   MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
   MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
   MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
-
-  #
-  # Ethernet: gmac0 behind the built-in switch as a simple network protocol
-  # device. The IPv4 stack on top of it (MNP, ARP, DHCP, UDP, TCP, DNS, HTTP,
-  # HTTP boot) is included from NetworkPkg/Network.dsc.inc above; the two
-  # protocols it insists on come first (see the libraries above).
-  #
-  Silicon/MediaTek/MT7988/Drivers/Mt7988EthDxe/Mt7988EthDxe.inf
-  SecurityPkg/RandomNumberGenerator/RngDxe/RngDxe.inf
-  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf
 
   #
   # PCIe: pcie3 (M.2 key-M, NVMe). The generic PCI stack on top of the root

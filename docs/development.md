@@ -117,14 +117,13 @@ The layout repeats edk2-platforms: packages `Silicon/<vendor>/<SoC>` and `Platfo
 |---|---|
 | `Silicon/MediaTek/MT7988/MT7988.dec` | SoC PCDs: block addresses, clocks, `PcdDeviceTreeName` |
 | `Silicon/MediaTek/MT7988/Library/` | `PlatformLib` (PrePi: memory, UART, MMU), `MemoryInitPeiLib`, `ResetSystemLib` (PSCI), `Mt7988I2cLib`, `Mt7988GpioLib`, `TlvEepromLib` |
-| `Silicon/MediaTek/MT7988/Drivers/` | `MsdcDxe` (SD), `Mt7988UsbDxe` (xHCI), `Mt7988EthDxe` (gmac0 and the switch, SNP), `FdtPlatformDxe` (DTB and overlays) |
+| `Silicon/MediaTek/MT7988/Drivers/` | `MsdcDxe` (SD), `Mt7988UsbDxe` (xHCI), `FdtPlatformDxe` (DTB and overlays) |
 | `Silicon/MediaTek/MT7988/MT7988.fdf` | composition of the FVs: DXE FV, compact FV, apriori |
 | `Silicon/MediaTek/MediaTek.dsc.inc` | the shared part of the DSC: libraries, PCDs, core modules (MdeModulePkg) |
 | `Silicon/MediaTek/Library/` | `PlatformBootManagerLib` (keys, banner, boot order), `PlatformHookLib` |
 | `Platform/BananaPi/BPI-R4/BPI_R4.dsc` | the board DSC: includes `MediaTek.dsc.inc`, board libraries, `FvMainModules` |
 | `Platform/BananaPi/BPI-R4/Library/` | `BpiR4FrontPageLib` (Front Page banner from SMBIOS/EEPROM) |
-| `Platform/BananaPi/BPI-R4/Drivers/` | `BpiR4Dxe` (ID EEPROM over I2C, board id protocol, SMBIOS once the protocol appears), `BpiR4HiiDxe` (the "ID EEPROM" form) |
-| `Platform/BananaPi/BPI-R4/BPI_R4.AprioriDxe.fdf.inc` | the board entries of the DXE apriori file: `BpiR4Dxe` runs right after `Pcd`, so the SoC drivers that take their MAC addresses from the board ID find it |
+| `Platform/BananaPi/BPI-R4/Drivers/` | `BpiR4Dxe` (ID EEPROM over I2C, SMBIOS, board id protocol), `BpiR4HiiDxe` (the "ID EEPROM" form) |
 | `Platform/BananaPi/BPI-R4/DeviceTree/` | board DTS from the Linux kernel + dt-bindings headers; compiled by the EDK2 DTC into a DTB that goes into the FV |
 
 Code rules:

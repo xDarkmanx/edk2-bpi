@@ -26,7 +26,6 @@
 #include <Library/UefiDriverEntryPoint.h>
 #include <Library/UefiLib.h>
 #include <Pi/PiHob.h>
-#include <Protocol/Smbios.h>
 
 #include "BpiR4BoardId.h"
 #include "BpiR4Smbios.h"
@@ -120,40 +119,6 @@ OnReadyToBoot (
     );
 }
 
-/**
-  The tables need the SMBIOS protocol, which is dispatched later than this
-  driver (it runs from the DXE apriori file, so that the identity of the
-  board exists before the drivers that take their MAC addresses from it).
-**/
-STATIC
-VOID
-EFIAPI
-PublishSmbios (
-  IN EFI_EVENT  Event,
-  IN VOID       *Context
-  )
-{
-  EFI_STATUS  Status;
-  VOID        *Smbios;
-
-  //
-  // The notify fires for every protocol installed before SMBIOS shows up.
-  //
-  Status = gBS->LocateProtocol (&gEfiSmbiosProtocolGuid, NULL, &Smbios);
-  if (EFI_ERROR (Status)) {
-    return;
-  }
-
-  if (Event != NULL) {
-    gBS->CloseEvent (Event);
-  }
-
-  Status = BpiR4SmbiosPublish (BpiR4BoardIdGet (), BpiR4BoardIdGetTable (), GetRamSizeFromHobs ());
-  if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_WARN, "%a: SMBIOS not published: %r\n", __func__, Status));
-  }
-}
-
 EFI_STATUS
 EFIAPI
 BpiR4DxeEntryPoint (
@@ -161,12 +126,11 @@ BpiR4DxeEntryPoint (
   IN EFI_SYSTEM_TABLE  *SystemTable
   )
 {
-  EFI_EVENT       Event;
-  EFI_STATUS      Status;
-  EFI_STATUS      BoardIdStatus;
-  BPI_R4_BOARD_ID BoardId;
-  VOID            *Registration;
-  UINT64          RamSize;
+  EFI_EVENT        Event;
+  EFI_STATUS       Status;
+  EFI_STATUS       BoardIdStatus;
+  BPI_R4_BOARD_ID  BoardId;
+  UINT64           RamSize;
 
   RamSize = GetRamSizeFromHobs ();
   DEBUG ((
@@ -177,29 +141,17 @@ BpiR4DxeEntryPoint (
     ));
 
   //
-  // The EEPROM is read once, here, right after Pcd: the identity of the board
-  // has to exist before the SoC drivers that take their MAC addresses from
-  // it are dispatched.
+  // The EEPROM is read once, here: SMBIOS has to be complete before the
+  // boot manager shows its front page, and that happens before any boot.
   //
   BoardIdStatus = BpiR4BoardIdLoad (&BoardId);
   if (EFI_ERROR (BoardIdStatus)) {
     DEBUG ((DEBUG_WARN, "%a: ID EEPROM not available: %r\n", __func__, BoardIdStatus));
   }
 
-  //
-  // SMBIOS has to be complete before the boot manager shows its front page,
-  // and that happens before any boot: publishing as soon as the protocol
-  // shows up is early enough.
-  //
-  Status = gBS->LocateProtocol (&gEfiSmbiosProtocolGuid, NULL, &Registration);
-  if (!EFI_ERROR (Status)) {
-    PublishSmbios (NULL, NULL);
-    Status = EFI_SUCCESS;
-  } else {
-    Status = gBS->CreateEvent (EVT_NOTIFY_SIGNAL, TPL_CALLBACK, PublishSmbios, NULL, &Event);
-    if (!EFI_ERROR (Status)) {
-      Status = gBS->RegisterProtocolNotify (&gEfiSmbiosProtocolGuid, Event, &Registration);
-    }
+  Status = BpiR4SmbiosPublish (BpiR4BoardIdGet (), BpiR4BoardIdGetTable (), RamSize);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_WARN, "%a: SMBIOS not published: %r\n", __func__, Status));
   }
 
   Status = gBS->CreateEventEx (
