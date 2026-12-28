@@ -29,3 +29,6 @@ __pycache__/
 
 # EDK2 build output that landed in the project root (WORKSPACE misdirected)
 /Build/
+
+# Kilo agent configuration of this workspace (commands, agents, sessions)
+/.kilo/
