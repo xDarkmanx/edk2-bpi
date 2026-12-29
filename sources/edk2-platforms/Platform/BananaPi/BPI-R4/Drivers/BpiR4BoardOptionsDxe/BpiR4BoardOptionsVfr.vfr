@@ -27,13 +27,14 @@ formset
   title     = STRING_TOKEN(STR_BPI_R4_OPTIONS_FORM_SET_TITLE),
   help      = STRING_TOKEN(STR_BPI_R4_OPTIONS_FORM_SET_HELP),
   //
-  // A category of its own, so that UiApp lists the formset in the Device
-  // Manager (it skips nothing but gEfiHiiPlatformSetupFormsetGuid, the
-  // default) and not on the Front Page, where the formsets of the category
-  // gEfiIfrFrontPageGuid go. The GUID name resolves because the INF lists it
-  // in [Guids].
+  // The category gEfiHiiPlatformSetupFormsetGuid puts the formset in the
+  // Device Manager, which lists formsets of this category only
+  // (CreateDeviceManagerForm of UiApp skips every class GUID that is not
+  // this one), and keeps it off the Front Page, which takes the formsets of
+  // the category gEfiIfrFrontPageGuid. The GUID name resolves because the
+  // INF lists it in [Guids].
   //
-  classguid = gBpiR4BoardOptionsFormSetGuid,
+  classguid = gEfiHiiPlatformSetupFormsetGuid,
   class     = NON_DEVICE,             // VfrCompile keyword (EFI_NON_DEVICE_CLASS is not accepted)
   subclass  = 0,
 

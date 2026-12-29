@@ -33,6 +33,7 @@
 
 [Guids]
   gBpiR4BoardOptionsFormSetGuid                 ## PRODUCES ## GUID (formset, also the GUID of its variable and storage)
+  gEfiHiiPlatformSetupFormsetGuid               ## CONSUMES ## GUID (formset category: listed in the Device Manager)
   gBpiR4DtOverlaySdGuid                         ## PRODUCES ## GUID (listed in the overlay list protocol)
   gBpiR4DtOverlayEmmcGuid
   gBpiR4DtOverlaySfp2Guid
