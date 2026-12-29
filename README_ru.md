@@ -96,13 +96,13 @@ make uefi-image        # EDK2 → BL2 + FIP → образ SD (плата 8 GiB;
 
 | Файл | Что это |
 |---|---|
-| `output/images/bpi-r4-sdmmc-<8g|4g>-uefi-<дата>.img` | готовый образ прошивки, 24 МиБ (GPT + BL2 + FIP) |
-| `output/atf/bl2-sdmmc-<8g|4g>-uefi.img` | BL2 — в раздел `bl2` |
-| `output/atf/fip-sdmmc-<8g|4g>-uefi.bin` | FIP: BL31 + BL33 (EDK2) — в раздел `fip` |
+| `output/images/bpi-r4-sdmmc-<ram>-uefi-<дата>.img` | готовый образ прошивки, 24 МиБ (GPT + BL2 + FIP) |
+| `output/atf/bl2-sdmmc-<ram>-uefi.img` | BL2 — в раздел `bl2` |
+| `output/atf/fip-sdmmc-<ram>-uefi.bin` | FIP: BL31 + BL33 (EDK2) — в раздел `fip` |
 | `output/edk2/BL33_AP_UEFI.Fv` | EDK2 как BL33 (то, что кладётся в FIP) |
 | `output/edk2/build-DEBUG.log` | полный лог сборки EDK2 |
 
-Параметры: `RAM=4g|8g` (по умолчанию 8g, см. ниже), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — подробный лог
+`<ram>` — `8g` или `4g`, объём DDR4, под который собран образ. Параметры: `RAM=4g|8g` (по умолчанию 8g, см. ниже), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — подробный лог
 в UART), `IMAGE_MB=24`, `COMPRESS=1` (сжать BL31/BL33 внутри FIP либо готовый образ для
 `create-sd-image`). Сборка без образа SD: `make edk2-build` и `make atf-build`.
 

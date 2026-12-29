@@ -97,13 +97,13 @@ The full list of targets and parameters — `make help`. Results:
 
 | File | What it is |
 |---|---|
-| `output/images/bpi-r4-sdmmc-<8g|4g>-uefi-<date>.img` | ready firmware SD image, 24 MiB (GPT + BL2 + FIP) |
-| `output/atf/bl2-sdmmc-<8g|4g>-uefi.img` | BL2 — goes to the `bl2` partition |
-| `output/atf/fip-sdmmc-<8g|4g>-uefi.bin` | FIP: BL31 + BL33 (EDK2) — goes to the `fip` partition |
+| `output/images/bpi-r4-sdmmc-<ram>-uefi-<date>.img` | ready firmware SD image, 24 MiB (GPT + BL2 + FIP) |
+| `output/atf/bl2-sdmmc-<ram>-uefi.img` | BL2 — goes to the `bl2` partition |
+| `output/atf/fip-sdmmc-<ram>-uefi.bin` | FIP: BL31 + BL33 (EDK2) — goes to the `fip` partition |
 | `output/edk2/BL33_AP_UEFI.Fv` | EDK2 as BL33 (what goes into the FIP) |
 | `output/edk2/build-DEBUG.log` | full EDK2 build log |
 
-Parameters: `RAM=4g|8g` (default 8g, see below), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — verbose UART log),
+`<ram>` is `8g` or `4g`, the DDR4 size the image is built for. Parameters: `RAM=4g|8g` (default 8g, see below), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — verbose UART log),
 `IMAGE_MB=24`, `COMPRESS=1` (xz-compress BL31/BL33 inside the FIP, or the ready image for
 `create-sd-image`). Building without an SD image: `make edk2-build` and `make atf-build`.
 
