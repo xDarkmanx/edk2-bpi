@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+
+/*
+ * BPI-R4 with two SFP+ cages: the second one (LAN) on gmac1, its module
+ * EEPROM on channel 2 of the I2C2 mux. This is the second port part of the
+ * board DTS of the vanilla kernel (mt7988a-bananapi-bpi-r4.dts); the port
+ * is enabled here because the SoC dtsi disables gmac1 and the kernel DTS
+ * relies on its dtsi being fixed. Never applied together with the 2.5GbE
+ * overlay: both describe gmac1.
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+
+/ {
+	fragment@0 {
+		target-path = "/";
+
+		__overlay__ {
+			model = "Banana Pi BPI-R4 (2x SFP+)";
+
+			/* SFP2 cage (LAN) */
+			sfp2: sfp2 {
+				compatible = "sff,sfp";
+				i2c-bus = <&i2c_sfp2>;
+				maximum-power-milliwatt = <3000>;
+
+				los-gpios = <&pio 2 GPIO_ACTIVE_HIGH>;
+				mod-def0-gpios = <&pio 83 GPIO_ACTIVE_LOW>;
+				rate-select0-gpios = <&pio 3 GPIO_ACTIVE_LOW>;
+				tx-disable-gpios = <&pio 0 GPIO_ACTIVE_HIGH>;
+				tx-fault-gpios = <&pio 1 GPIO_ACTIVE_HIGH>;
+			};
+		};
+	};
+
+	fragment@1 {
+		target = <&gmac1>;
+
+		__overlay__ {
+			managed = "in-band-status";
+			phy-mode = "usxgmii";
+			sfp = <&sfp2>;
+			status = "okay";
+		};
+	};
+
+	fragment@2 {
+		target = <&pca9545>;
+
+		__overlay__ {
+			i2c_sfp2: i2c@2 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <2>;
+			};
+		};
+	};
+};

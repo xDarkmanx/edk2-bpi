@@ -123,8 +123,8 @@ The layout repeats edk2-platforms: packages `Silicon/<vendor>/<SoC>` and `Platfo
 | `Silicon/MediaTek/Library/` | `PlatformBootManagerLib` (keys, banner, boot order), `PlatformHookLib` |
 | `Platform/BananaPi/BPI-R4/BPI_R4.dsc` | the board DSC: includes `MediaTek.dsc.inc`, board libraries, `FvMainModules` |
 | `Platform/BananaPi/BPI-R4/Library/` | `BpiR4FrontPageLib` (Front Page banner from SMBIOS/EEPROM) |
-| `Platform/BananaPi/BPI-R4/Drivers/` | `BpiR4Dxe` (ID EEPROM over I2C, SMBIOS, board id protocol), `BpiR4HiiDxe` (the "ID EEPROM" form) |
-| `Platform/BananaPi/BPI-R4/DeviceTree/` | board DTS from the Linux kernel + dt-bindings headers; compiled by the EDK2 DTC into a DTB that goes into the FV |
+| `Platform/BananaPi/BPI-R4/Drivers/` | `BpiR4Dxe` (ID EEPROM over I2C, SMBIOS, board id protocol), `BpiR4HiiDxe` (the "ID EEPROM" form), `BpiR4BoardOptionsDxe` (the "Board Options" form: storage, second port, Wi-Fi — the overlay list `FdtPlatformDxe` applies) |
+| `Platform/BananaPi/BPI-R4/DeviceTree/` | the device tree the firmware publishes: `devicetree/` and `include/` are the dtsi files and dt-bindings headers of the vanilla kernel (`tools/sync-dts.py`, `make dts-sync`; the pin in `configs/dts-source.conf`), `bpi-r4.dts` is the board DTS of the firmware, `overlays/` the overlays "Board Options" selects from; the EDK2 DTC compiles them into RAW files of the FV |
 
 Code rules:
 

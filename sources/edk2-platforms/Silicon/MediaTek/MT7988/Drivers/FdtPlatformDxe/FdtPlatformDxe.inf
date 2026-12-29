@@ -50,6 +50,7 @@
 [Protocols]
   gEfiLoadedImageProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
+  gMt7988FdtOverlayListProtocolGuid
 
 [Pcd]
   gMT7988TokenSpaceGuid.PcdDeviceTreeName

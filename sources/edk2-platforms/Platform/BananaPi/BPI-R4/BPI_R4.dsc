@@ -48,10 +48,12 @@
 
 [PcdsFixedAtBuild.common]
   #
-  # Device tree handed to the OS loader. The DTB is compiled from the copy of
-  # the kernel DTS under DeviceTree/ (see tmp/tools/sync-dts.py); the GUID is
-  # the FILE_GUID of DeviceTree/BpiR4.inf, written as its 16 memory bytes
-  # (Data1..3 little-endian, then Data4). The OS loader may replace it with
+  # Device tree handed to the OS loader. The DTB is compiled from DeviceTree/:
+  # the dtsi files of the vanilla kernel (tools/sync-dts.py) plus the board
+  # DTS of the firmware; the "Board Options" form selects overlays compiled
+  # next to it (DeviceTree/overlays). The GUID is the FILE_GUID of
+  # DeviceTree/BpiR4.inf, written as its 16 memory bytes (Data1..3
+  # little-endian, then Data4). The OS loader may replace the DTB with
   # \dtb\mt7988a-bananapi-bpi-r4.dtb on its own medium and add overlays
   # from \dtb\overlays.
   #
@@ -67,9 +69,16 @@
   # Board support
   $(PLATFORM_DIRECTORY)/Drivers/BpiR4Dxe/BpiR4Dxe.inf
   $(PLATFORM_DIRECTORY)/Drivers/BpiR4HiiDxe/BpiR4HiiDxe.inf
+  $(PLATFORM_DIRECTORY)/Drivers/BpiR4BoardOptionsDxe/BpiR4BoardOptionsDxe.inf
 
-  # Board device tree compiled into the firmware volume
+  # Board device tree compiled into the firmware volume, and the overlays
+  # the "Board Options" form selects from
   $(PLATFORM_DIRECTORY)/DeviceTree/BpiR4.inf
+  $(PLATFORM_DIRECTORY)/DeviceTree/overlays/BpiR4Sd.inf
+  $(PLATFORM_DIRECTORY)/DeviceTree/overlays/BpiR4Emmc.inf
+  $(PLATFORM_DIRECTORY)/DeviceTree/overlays/BpiR4Sfp2.inf
+  $(PLATFORM_DIRECTORY)/DeviceTree/overlays/BpiR42g5.inf
+  $(PLATFORM_DIRECTORY)/DeviceTree/overlays/BpiR4Wifi.inf
 
   # Publishes the DTB as the EFI configuration table for the OS loader
   Silicon/MediaTek/MT7988/Drivers/FdtPlatformDxe/FdtPlatformDxe.inf

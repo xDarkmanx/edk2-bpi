@@ -79,14 +79,16 @@ source edksetup.sh --reconfig >/dev/null
 # The DTB rule of EDK2 depends on the .dts of the board only, not on the
 # .dtsi files it includes: an incremental build keeps the old DTB when only
 # a .dtsi changed (23.12.2026: the sram node of the ethernet reached the
-# board one build late). Drop the compiled DTB when a source is newer.
+# board one build late). Drop the compiled DTBs when a source is newer: the
+# DTB of the board and the overlays of "Board Options".
 DTS_DIR="${EDK2_PLATFORM_DIR}/Platform/BananaPi/BPI-R4/DeviceTree"
-DTB_GLOB="${EDK2_SRC_DIR}/Build/${PLATFORM_NAME}/${EDK2_BUILD}_${TOOLCHAIN}/AARCH64/Platform/BananaPi/BPI-R4/DeviceTree/*/OUTPUT/devicetree/*.dtb"
+DTB_BUILD="${EDK2_SRC_DIR}/Build/${PLATFORM_NAME}/${EDK2_BUILD}_${TOOLCHAIN}/AARCH64/Platform/BananaPi/BPI-R4/DeviceTree"
+DTB_GLOB="${DTB_BUILD}/BpiR4/OUTPUT/*.dtb ${DTB_BUILD}/overlays/*/OUTPUT/*.dtb"
 for dtb in ${DTB_GLOB}; do
     [ -f "${dtb}" ] || continue
     if find "${DTS_DIR}" -newer "${dtb}" | grep -q .; then
         rm -f "${dtb}"
-        log_info "Device tree sources are newer than the DTB, it is built again"
+        log_info "Device tree sources are newer than ${dtb##*/}, it is built again"
     fi
 done
 
@@ -113,7 +115,7 @@ cp "${FV_FILE}" "${OUT_DIR}/BL33_AP_UEFI.Fv"
 
 # The device tree must not be older than its sources (see 2b)
 for dtb in ${DTB_GLOB}; do
-    [ -f "${dtb}" ] || log_error "DTB of the board not found under ${EDK2_SRC_DIR}/Build/${PLATFORM_NAME}"
+    [ -f "${dtb}" ] || log_error "DTB of the device tree not found under ${EDK2_SRC_DIR}/Build/${PLATFORM_NAME}"
     if find "${DTS_DIR}" -newer "${dtb}" | grep -q .; then
         log_error "DTB ${dtb} is older than the device tree sources"
     fi

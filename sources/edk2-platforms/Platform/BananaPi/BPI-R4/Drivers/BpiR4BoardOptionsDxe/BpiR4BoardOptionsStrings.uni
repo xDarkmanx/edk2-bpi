@@ -1,0 +1,35 @@
+/** @file
+  Strings of the "Board Options" formset.
+
+  Copyright (c) 2026, Netrix Team
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+#langdef en-US "English"
+
+#string STR_BPI_R4_OPTIONS_FORM_SET_TITLE       #language en-US  "Board Options"
+#string STR_BPI_R4_OPTIONS_FORM_SET_HELP        #language en-US  "How the board is populated: the boot storage, the second network port, the Wi-Fi module. Selects the device tree overlays the OS is given"
+#string STR_BPI_R4_OPTIONS_FORM_TITLE           #language en-US  "Board Options"
+#string STR_BPI_R4_OPTIONS_EMPTY                #language en-US  ""
+
+#string STR_BPI_R4_OPTIONS_STORAGE_SUBTITLE     #language en-US  "Boot storage (MSDC0)"
+#string STR_BPI_R4_OPTIONS_STORAGE_PROMPT       #language en-US  "Storage device"
+#string STR_BPI_R4_OPTIONS_STORAGE_HELP         #language en-US  "What is connected to MSDC0: the SD card slot or the eMMC. The other one is not described to the OS"
+#string STR_BPI_R4_OPTIONS_STORAGE_SD           #language en-US  "SD card"
+#string STR_BPI_R4_OPTIONS_STORAGE_EMMC         #language en-US  "eMMC"
+
+#string STR_BPI_R4_OPTIONS_PORT_SUBTITLE        #language en-US  "Second network port"
+#string STR_BPI_R4_OPTIONS_PORT_PROMPT          #language en-US  "Port type"
+#string STR_BPI_R4_OPTIONS_PORT_HELP            #language en-US  "The second port next to the SFP+ WAN cage: the SFP+ cage of the board with two SFP+, or the 2.5GbE RJ45 jack of the 2.5G board"
+#string STR_BPI_R4_OPTIONS_PORT_SFP2            #language en-US  "SFP+ cage"
+#string STR_BPI_R4_OPTIONS_PORT_2G5             #language en-US  "2.5GbE (RJ45)"
+
+#string STR_BPI_R4_OPTIONS_WIFI_SUBTITLE        #language en-US  "Wi-Fi"
+#string STR_BPI_R4_OPTIONS_WIFI_PROMPT          #language en-US  "Wi-Fi module fitted (mPCIe)"
+#string STR_BPI_R4_OPTIONS_WIFI_HELP            #language en-US  "BPI-R4-NIC-BE14 in the two mPCIe slots: describes its two radios (MediaTek mt7996) and their MAC address EEPROMs"
+
+#string STR_BPI_R4_OPTIONS_NOTE_PROMPT          #language en-US  "Applies to"
+#string STR_BPI_R4_OPTIONS_NOTE_HELP            #language en-US  "The selection is merged into the device tree when a boot option is launched, no reset is needed"
+#string STR_BPI_R4_OPTIONS_NOTE_VALUE           #language en-US  "The OS loader started after the change is saved"

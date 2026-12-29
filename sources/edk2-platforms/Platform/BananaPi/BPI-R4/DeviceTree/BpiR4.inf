@@ -20,12 +20,12 @@
   VERSION_STRING                 = 1.0
 
 [Sources]
-  devicetree/mt7988a-bananapi-bpi-r4.dts
+  bpi-r4.dts
 
 [Packages]
   MdePkg/MdePkg.dec
   Platform/BananaPi/BPI-R4/BPI_R4.dec
 
 [BuildOptions]
-  # -@: keep the __symbols__ block, overlays reference nodes by label
+  # -@: keep the __symbols__ block, the overlays reference nodes by label
   *_*_*_DTC_FLAGS = -@ -H epapr

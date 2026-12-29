@@ -1,0 +1,96 @@
+/** @file
+  Formset "Board Options": how the board is populated.
+
+  Three questions over one buffer storage, which the driver keeps in a UEFI
+  variable: the boot storage on MSDC0, the second network port and whether
+  the Wi-Fi module is fitted. Each choice stands for a device tree overlay
+  compiled into the firmware: the driver lists the chosen ones for
+  FdtPlatformDxe, which merges them into the board DTB when a boot option is
+  launched.
+
+  Copyright (c) 2026, Netrix Team
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+//
+// <Uefi.h> is not for VFR (it pulls ProcessorBind.h with _Static_assert,
+// which VfrCompile cannot parse); the VFR flavour of the UEFI types is
+// <Uefi/UefiMultiPhase.h>.
+//
+#include <Uefi/UefiMultiPhase.h>
+#include "BpiR4BoardOptions.h"
+
+formset
+  guid      = BPI_R4_OPTIONS_FORM_SET_GUID,
+  title     = STRING_TOKEN(STR_BPI_R4_OPTIONS_FORM_SET_TITLE),
+  help      = STRING_TOKEN(STR_BPI_R4_OPTIONS_FORM_SET_HELP),
+  //
+  // On the Front Page, like the "ID EEPROM" formset: UiApp lists there every
+  // formset of the category gEfiIfrFrontPageGuid. The GUID name resolves
+  // because the INF lists it in [Guids].
+  //
+  classguid = gEfiIfrFrontPageGuid,
+  class     = NON_DEVICE,             // VfrCompile keyword (EFI_NON_DEVICE_CLASS is not accepted)
+  subclass  = 0,
+
+  varstore BPI_R4_BOARD_OPTIONS,
+    varid = BPI_R4_OPTIONS_VARSTORE_ID,
+    name  = BpiR4BoardOptions,
+    guid  = BPI_R4_OPTIONS_FORM_SET_GUID;
+
+  form formid = BPI_R4_OPTIONS_FORM_ID,
+    title = STRING_TOKEN(STR_BPI_R4_OPTIONS_FORM_TITLE);
+
+    //
+    // Hidden statement: on entering a form the browser sends
+    // EFI_BROWSER_ACTION_FORM_OPEN to every statement with the callback flag,
+    // so the driver loads the stored selection each time.
+    //
+    suppressif TRUE;
+      text
+        help  = STRING_TOKEN(STR_BPI_R4_OPTIONS_FORM_SET_HELP),
+        text  = STRING_TOKEN(STR_BPI_R4_OPTIONS_FORM_SET_HELP),
+        flags = INTERACTIVE,
+        key   = BPI_R4_OPTIONS_KEY_FORM_OPEN;
+    endif;
+
+    subtitle text = STRING_TOKEN(STR_BPI_R4_OPTIONS_STORAGE_SUBTITLE);
+
+    oneof varid     = BpiR4BoardOptions.Storage,
+          questionid = BPI_R4_OPTIONS_KEY_STORAGE,
+          prompt    = STRING_TOKEN(STR_BPI_R4_OPTIONS_STORAGE_PROMPT),
+          help      = STRING_TOKEN(STR_BPI_R4_OPTIONS_STORAGE_HELP),
+          option text = STRING_TOKEN(STR_BPI_R4_OPTIONS_STORAGE_SD), value = BPI_R4_STORAGE_SD, flags = 0;
+          option text = STRING_TOKEN(STR_BPI_R4_OPTIONS_STORAGE_EMMC), value = BPI_R4_STORAGE_EMMC, flags = 0;
+    endoneof;
+
+    subtitle text = STRING_TOKEN(STR_BPI_R4_OPTIONS_PORT_SUBTITLE);
+
+    oneof varid     = BpiR4BoardOptions.Port,
+          questionid = BPI_R4_OPTIONS_KEY_PORT,
+          prompt    = STRING_TOKEN(STR_BPI_R4_OPTIONS_PORT_PROMPT),
+          help      = STRING_TOKEN(STR_BPI_R4_OPTIONS_PORT_HELP),
+          option text = STRING_TOKEN(STR_BPI_R4_OPTIONS_PORT_SFP2), value = BPI_R4_PORT_SFP2, flags = 0;
+          option text = STRING_TOKEN(STR_BPI_R4_OPTIONS_PORT_2G5), value = BPI_R4_PORT_2G5, flags = 0;
+    endoneof;
+
+    subtitle text = STRING_TOKEN(STR_BPI_R4_OPTIONS_WIFI_SUBTITLE);
+
+    checkbox varid      = BpiR4BoardOptions.Wifi,
+             questionid = BPI_R4_OPTIONS_KEY_WIFI,
+             prompt     = STRING_TOKEN(STR_BPI_R4_OPTIONS_WIFI_PROMPT),
+             help       = STRING_TOKEN(STR_BPI_R4_OPTIONS_WIFI_HELP),
+    endcheckbox;
+
+    subtitle text = STRING_TOKEN(STR_BPI_R4_OPTIONS_EMPTY);
+
+    text
+      help = STRING_TOKEN(STR_BPI_R4_OPTIONS_NOTE_HELP),
+      text = STRING_TOKEN(STR_BPI_R4_OPTIONS_NOTE_PROMPT),
+      text = STRING_TOKEN(STR_BPI_R4_OPTIONS_NOTE_VALUE);
+
+  endform;
+
+endformset;

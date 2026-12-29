@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+
+/*
+ * BPI-R4 with one SFP+ cage and 2.5GbE: the second port is the RJ45 jack
+ * on the internal 2.5G PHY, which only gmac1 can drive. The port part of
+ * the board DTS of the vanilla kernel (mt7988a-bananapi-bpi-r4-2g5.dts).
+ * Never applied together with the SFP+ overlay: both describe gmac1.
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	fragment@0 {
+		target-path = "/";
+
+		__overlay__ {
+			compatible = "bananapi,bpi-r4-2g5", "bananapi,bpi-r4", "mediatek,mt7988a";
+			model = "Banana Pi BPI-R4 (1x SFP+, 1x 2.5GbE)";
+		};
+	};
+
+	fragment@1 {
+		target = <&gmac1>;
+
+		__overlay__ {
+			phy = <&int_2p5g_phy>;
+			phy-mode = "internal";
+			status = "okay";
+		};
+	};
+
+	fragment@2 {
+		target = <&int_2p5g_phy>;
+
+		__overlay__ {
+			pinctrl-0 = <&i2p5gbe_led0_pins>;
+			pinctrl-names = "i2p5gbe-led";
+			status = "okay";
+		};
+	};
+};

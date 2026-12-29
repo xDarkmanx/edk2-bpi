@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+
+/*
+ * Banana Pi BPI-R4: the device tree the firmware hands to the OS loader.
+ *
+ * devicetree/ holds the board and SoC dtsi of the vanilla kernel named in
+ * configs/dts-source.conf, unchanged (tools/sync-dts.py). What depends on
+ * how the board is populated is not here, it is an overlay under overlays/
+ * that the "Board Options" form selects and FdtPlatformDxe merges at
+ * ReadyToBoot:
+ *
+ *   bpi-r4-sd.dts   or bpi-r4-emmc.dts   MSDC0: the SD card slot or eMMC
+ *   bpi-r4-sfp2.dts or bpi-r4-2g5.dts    second port: the SFP+ cage or 2.5GbE
+ *   bpi-r4-wifi.dts                      BPI-R4-NIC-BE14 (mt7996, mPCIe)
+ *
+ * What is left is what every BPI-R4 has, plus the SPI NAND layout of the
+ * firmware image.
+ */
+
+/dts-v1/;
+
+#include "devicetree/mt7988a-bananapi-bpi-r4.dtsi"
+
+/ {
+	compatible = "bananapi,bpi-r4", "mediatek,mt7988a";
+	model = "Banana Pi BPI-R4";
+	chassis-type = "embedded";
+};
+
+/* The SFP1 cage is on every board; the kernel dtsi leaves the port disabled. */
+&gmac2 {
+	status = "okay";
+};
+
+/*
+ * SPI NAND layout of the firmware image, as scripts/create-sd-image.sh
+ * writes it to the SD card: BL2, then the FIP with BL31 and EDK2, then the
+ * UEFI variables, the OS from 0xb00000 on.
+ */
+&spi_nand {
+	partitions {
+		partition@580000 {
+			label = "fip";
+			reg = <0x580000 0x400000>;
+		};
+
+		partition@980000 {
+			label = "uefi-nv";
+			reg = <0x980000 0x180000>;
+		};
+
+		partition@b00000 {
+			label = "ubi";
+			reg = <0xb00000 0x7500000>;
+			compatible = "linux,ubi";
+		};
+	};
+};

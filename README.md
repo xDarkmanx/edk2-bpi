@@ -28,9 +28,11 @@ Verified on the board (BPI-R4, 8 GiB DDR4):
 - USB 3.0 (xHCI) together with the on-board VL822 hub: modem, card reader, hotplug, boot from USB;
 - NVMe SSD in the M.2 slot (PCIe Gen3 x1 root complex of the SoC): the disk, its GPT partitions and a boot option;
 - ID EEPROM (ONIE TlvInfo) — view and edit in Setup (Device Manager → ID EEPROM);
-- device tree (DTB) for the OS: the board DTS from the Linux kernel is built into the
-  firmware and published through the EBBR configuration table; DTB and overlays can be
-  overridden from the ESP;
+- device tree (DTB) for the OS: built into the firmware from the dtsi files of the vanilla
+  Linux kernel (`make dts-sync`) and the board DTS of the firmware; how the board is
+  populated (SD card or eMMC, SFP+ or 2.5GbE second port, Wi-Fi module) is chosen in
+  Setup — "Board Options" — and merged as overlays; published through the EBBR
+  configuration table, DTB and overlays can be overridden from the ESP;
 - SMBIOS, UEFI Shell, Boot Manager, Front Page;
 - non-volatile UEFI variables in the SPI NAND: BootOrder, Boot#### and the options set from
   the OS loader survive a reboot and a power cycle (the firmware itself is still loaded from SD).

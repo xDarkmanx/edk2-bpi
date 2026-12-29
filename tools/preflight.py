@@ -99,6 +99,80 @@ def check_dec_includes(problems):
                     os.path.relpath(dec, PROJ), line))
 
 
+def guid_tuple(text):
+    """The 16 bytes of a GUID written as '{ 0x.., 0x.., 0x.., { .. } }' (a DEC entry or a VFR
+    literal) or as the 16 memory bytes in braces (a VOID* PCD)."""
+    nums = [int(n, 16) for n in re.findall(r'0x([0-9a-fA-F]+)', text)]
+    if len(nums) == 16 and all(n < 256 for n in nums):
+        return bytes(nums)
+    if len(nums) != 11 or any(n > 255 for n in nums[3:]):
+        return None
+    return (nums[0].to_bytes(4, 'little') + nums[1].to_bytes(2, 'little') + nums[2].to_bytes(2, 'little')
+            + bytes(nums[3:]))
+
+
+def guid_string_tuple(text):
+    """The 16 bytes of a GUID written as 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX' (an INF FILE_GUID)."""
+    h = text.replace('-', '').lower()
+    if not re.fullmatch(r'[0-9a-f]{32}', h):
+        return None
+    return (int(h[0:8], 16).to_bytes(4, 'little') + int(h[8:12], 16).to_bytes(2, 'little')
+            + int(h[12:16], 16).to_bytes(2, 'little') + bytes.fromhex(h[16:]))
+
+
+def check_device_tree(problems):
+    """The device tree parts find each other by GUID in two places each: the RAW
+    files of the overlays and of the base DTB (FILE_GUID of DeviceTree/*.inf)
+    are named in BPI_R4.dec and in the PCD of the DSC, and the formsets carry
+    their GUID as a literal for the VFR next to the DEC entry."""
+    board = os.path.join(PLATFORM, PLATFORM_DIR)
+    dec = read(os.path.join(board, 'BPI_R4.dec'))
+    dec_guids = {name: guid_tuple(body) for name, body in
+                 re.findall(r'^\s*(g\w+Guid)\s*=\s*(\{[^{}]*(?:\{[^}]*\})?[^}]*\})', dec, re.M)}
+
+    # every source file an INF lists exists (a missing one is otherwise only caught by the build)
+    for root in (os.path.join(PLATFORM, 'Silicon'), os.path.join(PLATFORM, 'Platform')):
+        for dirpath, dirs, files in os.walk(root):
+            for name in files:
+                if not name.endswith('.inf'):
+                    continue
+                inf = os.path.join(dirpath, name)
+                for src in sections(read(inf)).get('Sources', []):
+                    rel = re.split(r'\||#', src.strip(), maxsplit=1)[0].strip()
+                    if rel and not os.path.isfile(os.path.join(dirpath, *rel.split('/'))):
+                        problems.append('%s: source file not found: %s' % (os.path.relpath(inf, PROJ), rel))
+
+    # the overlays: FILE_GUID of each module == one entry of the DEC, and each entry used once
+    used = {}
+    for inf in sorted(glob.glob(os.path.join(board, 'DeviceTree', 'overlays', '*.inf'))):
+        m = re.search(r'^\s*FILE_GUID\s*=\s*(\S+)', read(inf), re.M)
+        fg = guid_string_tuple(m.group(1)) if m else None
+        hits = [n for n, g in dec_guids.items() if n.startswith('gBpiR4DtOverlay') and g == fg]
+        if not hits:
+            problems.append('%s: FILE_GUID is no gBpiR4DtOverlay*Guid of BPI_R4.dec' % os.path.relpath(inf, PROJ))
+        for n in hits:
+            used.setdefault(n, []).append(inf)
+    for n in dec_guids:
+        if n.startswith('gBpiR4DtOverlay') and len(used.get(n, [])) != 1:
+            problems.append('BPI_R4.dec: %s names %d overlay modules, must be one' % (n, len(used.get(n, []))))
+
+    # the base DTB: FILE_GUID of DeviceTree/BpiR4.inf == PcdDeviceTreeFileGuid of the DSC
+    base = os.path.join(board, 'DeviceTree', 'BpiR4.inf')
+    m = re.search(r'^\s*FILE_GUID\s*=\s*(\S+)', read(base), re.M)
+    d = re.search(r'PcdDeviceTreeFileGuid\s*\|\s*(\{[^}]*\})', read(DSC_FILES[1]))
+    if not (m and d) or guid_string_tuple(m.group(1)) != guid_tuple(d.group(1)):
+        problems.append('%s: FILE_GUID differs from PcdDeviceTreeFileGuid in %s' % (
+            os.path.relpath(base, PROJ), os.path.relpath(DSC_FILES[1], PROJ)))
+
+    # the formsets: the literal of the VFR header == the DEC entry the driver uses
+    for header, macro, token in (('Drivers/BpiR4HiiDxe/BpiR4Hii.h', 'BPI_R4_FORM_SET_GUID', 'gBpiR4BoardFormSetGuid'),
+                                 ('Drivers/BpiR4BoardOptionsDxe/BpiR4BoardOptions.h', 'BPI_R4_OPTIONS_FORM_SET_GUID',
+                                  'gBpiR4BoardOptionsFormSetGuid')):
+        h = os.path.join(board, header)
+        m = re.search(r'#define\s+%s\s+(\{[^}]*\{[^}]*\}\s*\})' % macro, read(h))
+        if not m or guid_tuple(m.group(1)) != dec_guids.get(token):
+            problems.append('%s: %s differs from %s in BPI_R4.dec' % (os.path.relpath(h, PROJ), macro, token))
+
 def main():
     problems = []
     check_dec_includes(problems)
@@ -535,6 +609,8 @@ def main():
                     if text and re.search(r'^\s*typedef\b', text, re.M) and 'VFRCOMPILE' not in text:
                         problems.append('%s: <%s> has typedefs, VfrCompile cannot parse it' % (
                             os.path.relpath(path, PROJ), inc))
+    check_device_tree(problems)
+
     uniq = []
     for p in problems:
         if p not in uniq:

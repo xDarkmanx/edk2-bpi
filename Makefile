@@ -8,7 +8,7 @@
 # patch are needed there.
 
 .PHONY: help \
-	docker-build docker-shell docker-clean check-docker check-structure preflight \
+	docker-build docker-shell docker-clean check-docker check-structure preflight dts-sync \
 	fetch-all \
 	atf-fetch atf-info atf-clean atf-patches-list atf-patches-apply atf-patches-apply-safe \
 	atf-build \
@@ -67,6 +67,7 @@ help:
 	@printf '%b\n' "  $(YELLOW)make fetch-all$(NC)               - TF-A and EDK2 sources at the pinned commits (host, needs git)"
 	@printf '%b\n' "  $(YELLOW)make check-structure$(NC)         - check the project structure"
 	@printf '%b\n' "  $(YELLOW)make preflight$(NC)               - static check of the EDK2 platform, no build"
+	@printf '%b\n' "  $(YELLOW)make dts-sync$(NC)                - device tree sources of the vanilla kernel (configs/dts-source.conf) into the platform, needs sources/linux"
 	@echo ""
 	@printf '%b\n' "$(BLUE)--- Build (in the container) ---$(NC)"
 	@printf '%b\n' "  $(YELLOW)make uefi-image$(NC)              - everything: EDK2 -> BL2 + FIP -> SD image (output/images/)"
@@ -170,7 +171,7 @@ check-structure:
 		else printf '%b\n' "$(RED)FAIL$(NC) $$dir - missing"; ok=0; fi; \
 	done; \
 	for file in Makefile Dockerfile LICENSE README.md scripts/common.sh scripts/fetch.sh \
-			configs/atf-source.conf configs/edk2-source.conf \
+			configs/atf-source.conf configs/edk2-source.conf configs/dts-source.conf \
 			patches/atf/series patches/edk2/series \
 			sources/edk2-platforms/Platform/BananaPi/BPI-R4/BPI_R4.dsc \
 			sources/edk2-platforms/Silicon/MediaTek/MT7988/MT7988.fdf; do \
@@ -187,6 +188,13 @@ check-structure:
 # Static check of the platform without a build (needs sources/edk2-core)
 preflight:
 	@python3 tools/preflight.py
+
+# Device tree sources of the board: the dtsi files and dt-bindings headers of the
+# vanilla kernel at DTS_COMMIT (configs/dts-source.conf), read from the kernel clone
+# sources/linux with git show, whatever branch it has checked out. The board DTS
+# and the overlays of the firmware live next to them and are not touched.
+dts-sync:
+	@python3 tools/sync-dts.py
 
 docker-build: check-docker
 	@printf '%b\n' "$(BLUE)Building the Docker image $(IMAGE_NAME):$(IMAGE_TAG)...$(NC)"

@@ -123,8 +123,8 @@ ramoops/TZRAM там свободно ~18 МиБ), буфер распаковк
 | `Silicon/MediaTek/Library/` | `PlatformBootManagerLib` (клавиши, баннер, порядок загрузки), `PlatformHookLib` |
 | `Platform/BananaPi/BPI-R4/BPI_R4.dsc` | DSC платы: подключает `MediaTek.dsc.inc`, библиотеки платы, `FvMainModules` |
 | `Platform/BananaPi/BPI-R4/Library/` | `BpiR4FrontPageLib` (баннер Front Page из SMBIOS/EEPROM) |
-| `Platform/BananaPi/BPI-R4/Drivers/` | `BpiR4Dxe` (ID EEPROM по I2C, SMBIOS, протокол board id), `BpiR4HiiDxe` (форма «ID EEPROM») |
-| `Platform/BananaPi/BPI-R4/DeviceTree/` | DTS платы из ядра Linux + заголовки dt-bindings; собирается EDK2 DTC в DTB и попадает в FV |
+| `Platform/BananaPi/BPI-R4/Drivers/` | `BpiR4Dxe` (ID EEPROM по I2C, SMBIOS, протокол board id), `BpiR4HiiDxe` (форма «ID EEPROM»), `BpiR4BoardOptionsDxe` (форма «Board Options»: накопитель, второй порт, Wi-Fi — список оверлеев для `FdtPlatformDxe`) |
+| `Platform/BananaPi/BPI-R4/DeviceTree/` | устройство-дерево, которое публикует прошивка: `devicetree/` и `include/` — dtsi-файлы и заголовки dt-bindings ванильного ядра (`tools/sync-dts.py`, `make dts-sync`; пин в `configs/dts-source.conf`), `bpi-r4.dts` — DTS платы самой прошивки, `overlays/` — оверлеи, из которых выбирает «Board Options»; EDK2 DTC собирает их в RAW-файлы тома |
 
 Правила кода:
 

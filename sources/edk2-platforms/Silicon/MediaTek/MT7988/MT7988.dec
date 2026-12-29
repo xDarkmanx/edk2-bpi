@@ -22,6 +22,11 @@
 [Guids]
   gMT7988TokenSpaceGuid = { 0x2f8c4e6a, 0x7b1d, 0x4c93, { 0xa5, 0xe2, 0x8d, 0x0b, 0x3f, 0x6c, 0x1a, 0x97 } }
 
+[Protocols]
+  ## The overlays the platform wants applied to the DTB FdtPlatformDxe publishes
+  ## (Include/Protocol/Mt7988FdtOverlayList.h).
+  gMt7988FdtOverlayListProtocolGuid = { 0xaf78eaf8, 0xeedb, 0x45c9, { 0xae, 0xaf, 0x92, 0x70, 0x44, 0xdc, 0x9e, 0x39 } }
+
 [PcdsFixedAtBuild]
   #
   # SD/MMC controller (MSDC0). A single controller whose pads are muxed to

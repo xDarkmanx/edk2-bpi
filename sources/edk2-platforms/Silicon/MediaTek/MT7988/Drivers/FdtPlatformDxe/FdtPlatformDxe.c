@@ -7,9 +7,15 @@
  *  and the kernel EFI stub take the device tree from there when the loader
  *  does not supply one of its own.
  *
+ *  The platform may publish gMt7988FdtOverlayListProtocolGuid with the
+ *  overlays selected for the board ("Board Options" of BPI-R4). They are
+ *  compiled into the firmware volume and are merged into the firmware DTB
+ *  at ReadyToBoot, before any loader is started.
+ *
  *  When a boot loader is started, the file system it was loaded from is
  *  searched for an override and overlays:
- *    \\dtb\\<PcdDeviceTreeName>.dtb   replaces the firmware DTB
+ *    \\dtb\\<PcdDeviceTreeName>.dtb   replaces the firmware DTB, overlays of
+ *                                 the platform included
  *    \\dtb\\overlays\\*.dtbo          applied on top, in directory order
  *    \\dtb\\overlays\\<name>\\*.dtbo  applied after the common ones
  *
@@ -21,6 +27,7 @@
  **/
 
 #include <Protocol/LoadedImage.h>
+#include <Protocol/Mt7988FdtOverlayList.h>
 #include <Protocol/SimpleFileSystem.h>
 
 #include <Library/BaseLib.h>
@@ -224,6 +231,55 @@ Exit:
 }
 
 /**
+  Apply one overlay to the FDT, growing the FDT buffer when the overlay
+  does not fit. EFI_LOAD_ERROR means the FDT is damaged and must not be used.
+**/
+STATIC
+EFI_STATUS
+ApplyOverlay (
+  IN OUT  VOID   **Fdt,
+  IN      VOID   *FdtOverlay,
+  IN      UINTN  OverlaySize
+  )
+{
+  EFI_STATUS  Status;
+  INT32       Ret;
+
+  if (FdtUsedSize (*Fdt) + OverlaySize >= FdtTotalSize (*Fdt)) {
+    //
+    // Expand the buffer by at least 8 KB, so we don't end up
+    // reallocating for every small overlay.
+    //
+    Status = FdtOpenIntoAlloc (Fdt, NULL, FdtTotalSize (*Fdt) + MAX (OverlaySize, SIZE_8KB));
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+  }
+
+  Ret = FdtOverlayApply (*Fdt, FdtOverlay);
+  if (Ret != 0) {
+    DEBUG ((
+      DEBUG_ERROR,
+      "FdtPlatform: Failed to apply overlay (%d bytes). Ret=%a\n",
+      OverlaySize,
+      FdtStrerror (Ret)
+      ));
+    if (Ret == -FDT_ERR_NOSPACE) {
+      DEBUG ((
+        DEBUG_ERROR,
+        "FdtPlatform:   FDT bytes used: %d, total: %d\n",
+        FdtUsedSize (*Fdt),
+        FdtTotalSize (*Fdt)
+        ));
+    }
+
+    return EFI_LOAD_ERROR;
+  }
+
+  return EFI_SUCCESS;
+}
+
+/**
   Apply every *.dtbo of a directory to the FDT, growing the FDT buffer
   when an overlay does not fit.
 **/
@@ -242,7 +298,6 @@ InstallOverlaysFromDirectoryPath (
   UINTN              CurrentInfoSize;
   EFI_FILE_INFO      *DirEntryInfo;
   VOID               *FdtOverlay;
-  INT32              Ret;
 
   Status = Root->Open (Root, &Dir, Path, EFI_FILE_MODE_READ, 0);
   if (EFI_ERROR (Status)) {
@@ -292,42 +347,14 @@ InstallOverlaysFromDirectoryPath (
       continue;
     }
 
-    if (FdtUsedSize (*Fdt) + DirEntryInfo->FileSize >= FdtTotalSize (*Fdt)) {
-      //
-      // Expand the buffer by at least 8 KB, so we don't end up
-      // reallocating for every small overlay.
-      //
-      Status = FdtOpenIntoAlloc (Fdt, NULL, FdtTotalSize (*Fdt) + MAX (DirEntryInfo->FileSize, SIZE_8KB));
-      if (EFI_ERROR (Status)) {
-        FreePool (FdtOverlay);
-        break;
-      }
-    }
-
-    Ret = FdtOverlayApply (*Fdt, FdtOverlay);
+    Status = ApplyOverlay (Fdt, FdtOverlay, DirEntryInfo->FileSize);
     FreePool (FdtOverlay);
-    if (Ret != 0) {
-      DEBUG ((
-        DEBUG_ERROR,
-        "FdtPlatform: Failed to apply overlay '%s\\%s' (%d bytes). Ret=%a\n",
-        Path,
-        DirEntryInfo->FileName,
-        DirEntryInfo->FileSize,
-        FdtStrerror (Ret)
-        ));
-      if (Ret == -FDT_ERR_NOSPACE) {
-        DEBUG ((
-          DEBUG_ERROR,
-          "FdtPlatform:   FDT bytes used: %d, total: %d\n",
-          FdtUsedSize (*Fdt),
-          FdtTotalSize (*Fdt)
-          ));
-      }
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "FdtPlatform: Giving up on '%s\\%s'.\n", Path, DirEntryInfo->FileName));
 
       //
-      // The FDT is damaged at this point, we can't continue.
+      // Out of resources, or the FDT is damaged and we can't continue.
       //
-      Status = EFI_LOAD_ERROR;
       break;
     }
 
@@ -601,55 +628,6 @@ NotifyLoadedImage (
   }
 }
 
-STATIC
-VOID
-EFIAPI
-NotifyReadyToBoot (
-  IN  EFI_EVENT  Event,
-  IN  VOID       *Context
-  )
-{
-  CONST CHAR8  *FdtName;
-
-  gBS->CloseEvent (Event);
-
-  FdtName = (CONST CHAR8 *)PcdGetPtr (PcdDeviceTreeName);
-
-  UnicodeSPrint (mDtbOverridePath, sizeof (mDtbOverridePath), L"\\dtb\\%a.dtb", FdtName);
-  UnicodeSPrint (mDtbOverlayPaths[0], sizeof (mDtbOverlayPaths[0]), L"\\dtb\\overlays");
-  UnicodeSPrint (mDtbOverlayPaths[1], sizeof (mDtbOverlayPaths[1]), L"\\dtb\\overlays\\%a", FdtName);
-
-  EfiCreateProtocolNotifyEvent (
-    &gEfiLoadedImageProtocolGuid,
-    TPL_CALLBACK,
-    NotifyLoadedImage,
-    NULL,
-    &mLoadedImageEventRegistration
-    );
-}
-
-STATIC
-VOID
-EFIAPI
-NotifyExitBootServices (
-  IN  EFI_EVENT  Event,
-  IN  VOID       *Context
-  )
-{
-  EFI_STATUS  Status;
-  VOID        *Dtb;
-
-  Status = EfiGetSystemConfigurationTable (&gFdtTableGuid, &Dtb);
-  if (EFI_ERROR (Status) || (Dtb == NULL)) {
-    DEBUG ((DEBUG_WARN, "FdtPlatform: No FDT installed!\n"));
-  } else if (FdtTotalSize (Dtb) <= SIZE_4KB) {
-    // Some loaders may install a dummy table, warn in this case too.
-    DEBUG ((DEBUG_WARN, "FdtPlatform: No usable FDT installed!\n"));
-  } else {
-    DEBUG ((DEBUG_INFO, "FdtPlatform: Handing over FDT of %d bytes.\n", FdtTotalSize (Dtb)));
-  }
-}
-
 /**
   Load the board DTB from the firmware volume.
 **/
@@ -686,6 +664,115 @@ LoadPlatformFdt (
   //
   *PlatformFdt = NULL;
   return FdtOpenIntoAlloc (&Fdt, PlatformFdt, FdtTotalSize (Fdt) + SIZE_64KB);
+}
+
+/**
+  Merge the overlays the platform selected for the board into the firmware
+  DTB and publish the result. Runs once, at ReadyToBoot: the selection can be
+  changed in Setup, which runs before.
+**/
+STATIC
+VOID
+ApplyFirmwareOverlays (
+  VOID
+  )
+{
+  MT7988_FDT_OVERLAY_LIST  *List;
+  EFI_STATUS               Status;
+  VOID                     *FdtOverlay;
+  UINTN                    OverlaySize;
+  UINTN                    Index;
+  UINTN                    OverlaysCount = 0;
+
+  Status = gBS->LocateProtocol (&gMt7988FdtOverlayListProtocolGuid, NULL, (VOID **)&List);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_INFO, "FdtPlatform: The platform selected no firmware overlays.\n"));
+    return;
+  }
+
+  for (Index = 0; Index < List->Count; Index++) {
+    Status = GetSectionFromAnyFv (&List->Guids[Index], EFI_SECTION_RAW, 0, &FdtOverlay, &OverlaySize);
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "FdtPlatform: Overlay %g is not in the firmware. Status=%r\n", &List->Guids[Index], Status));
+      continue;
+    }
+
+    Status = ApplyOverlay (&mPlatformFdt, FdtOverlay, OverlaySize);
+    FreePool (FdtOverlay);
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "FdtPlatform: Firmware overlay %g could not be applied.\n", &List->Guids[Index]));
+      //
+      // The DTB may be damaged: publish the firmware DTB as it was compiled.
+      //
+      FreePool (mPlatformFdt);
+      if (EFI_ERROR (LoadPlatformFdt (&mPlatformFdt))) {
+        mPlatformFdt = NULL;
+        return;
+      }
+
+      break;
+    }
+
+    OverlaysCount++;
+  }
+
+  Status = gBS->InstallConfigurationTable (&gFdtTableGuid, mPlatformFdt);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_ERROR, "FdtPlatform: Failed to publish the firmware DTB with %d overlays. Status=%r\n", OverlaysCount, Status));
+  } else {
+    DEBUG ((DEBUG_INFO, "FdtPlatform: Firmware DTB published with %d overlays merged.\n", OverlaysCount));
+  }
+}
+
+STATIC
+VOID
+EFIAPI
+NotifyReadyToBoot (
+  IN  EFI_EVENT  Event,
+  IN  VOID       *Context
+  )
+{
+  CONST CHAR8  *FdtName;
+
+  gBS->CloseEvent (Event);
+
+  FdtName = (CONST CHAR8 *)PcdGetPtr (PcdDeviceTreeName);
+
+  UnicodeSPrint (mDtbOverridePath, sizeof (mDtbOverridePath), L"\\dtb\\%a.dtb", FdtName);
+  UnicodeSPrint (mDtbOverlayPaths[0], sizeof (mDtbOverlayPaths[0]), L"\\dtb\\overlays");
+  UnicodeSPrint (mDtbOverlayPaths[1], sizeof (mDtbOverlayPaths[1]), L"\\dtb\\overlays\\%a", FdtName);
+
+  ApplyFirmwareOverlays ();
+
+  EfiCreateProtocolNotifyEvent (
+    &gEfiLoadedImageProtocolGuid,
+    TPL_CALLBACK,
+    NotifyLoadedImage,
+    NULL,
+    &mLoadedImageEventRegistration
+    );
+}
+
+STATIC
+VOID
+EFIAPI
+NotifyExitBootServices (
+  IN  EFI_EVENT  Event,
+  IN  VOID       *Context
+  )
+{
+  EFI_STATUS  Status;
+  VOID        *Dtb;
+
+  Status = EfiGetSystemConfigurationTable (&gFdtTableGuid, &Dtb);
+  if (EFI_ERROR (Status) || (Dtb == NULL)) {
+    DEBUG ((DEBUG_WARN, "FdtPlatform: No FDT installed!\n"));
+  } else if (FdtTotalSize (Dtb) <= SIZE_4KB) {
+    // Some loaders may install a dummy table, warn in this case too.
+    DEBUG ((DEBUG_WARN, "FdtPlatform: No usable FDT installed!\n"));
+  } else {
+    DEBUG ((DEBUG_INFO, "FdtPlatform: Handing over FDT of %d bytes.\n", FdtTotalSize (Dtb)));
+  }
 }
 
 EFI_STATUS

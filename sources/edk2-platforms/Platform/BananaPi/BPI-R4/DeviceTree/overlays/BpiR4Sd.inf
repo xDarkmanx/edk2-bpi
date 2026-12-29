@@ -1,0 +1,31 @@
+## @file
+#
+#  Device tree overlay of the board, SD card slot on MSDC0: a RAW file in the firmware volume
+#  that FdtPlatformDxe merges into the board DTB as the "Board Options" form
+#  selects it (BpiR4BoardOptionsDxe, by the FILE_GUID).
+#
+#  Copyright (c) 2026, Netrix Team
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = DeviceTree-BpiR4-Sd
+  FILE_GUID                      = 5C7C288D-28F9-47C3-8383-11974C0BC2E2
+  MODULE_TYPE                    = USER_DEFINED
+  VERSION_STRING                 = 1.0
+
+[Sources]
+  bpi-r4-sd.dts
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Platform/BananaPi/BPI-R4/BPI_R4.dec
+
+[BuildOptions]
+  # -@: the labels the overlay refers to become __fixups__ for the board DTB,
+  # its own labels land in its __symbols__
+  # -q: no lint warnings, a compiled overlay does not know the cells of its target
+  *_*_*_DTC_FLAGS = -@ -H epapr -q

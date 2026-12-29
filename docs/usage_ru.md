@@ -68,10 +68,27 @@ SMP (4 ядра), EFI runtime (перезагрузка/выключение и�
 
 ### Устройство-дерево и оверлеи
 
-В прошивку встроен DTB платы — `mt7988a-bananapi-bpi-r4.dts` из ядра Linux
-(`sources/edk2-platforms/Platform/BananaPi/BPI-R4/DeviceTree/`). Перед загрузкой ОС
-`FdtPlatformDxe` смотрит на файловую систему, с которой грузится образ, и применяет
-(поверх встроенного):
+DTB, который получает ОС, прошивка собирает из
+`sources/edk2-platforms/Platform/BananaPi/BPI-R4/DeviceTree/`:
+
+- dtsi-файлы платы и SoC из ванильного ядра Linux, названного в `configs/dts-source.conf`
+  (`make dts-sync` копирует их без изменений; сейчас v7.3.8);
+- поверх них DTS платы самой прошивки (`bpi-r4.dts`): то, что есть на любой BPI-R4, и разметка
+  SPI NAND образа прошивки;
+- оверлеи, выбранные в Setup → Front Page → **Board Options**, подмешиваются при ReadyToBoot:
+
+| Параметр | Оверлеи |
+|---|---|
+| Storage device: SD-карта / eMMC | `bpi-r4-sd` / `bpi-r4-emmc` (MSDC0) |
+| Port type: SFP+ / 2.5GbE | `bpi-r4-sfp2` / `bpi-r4-2g5` (gmac1) |
+| Wi-Fi module fitted | `bpi-r4-wifi` (BPI-R4-NIC-BE14: два радио mt7996, их EEPROM с MAC, 12 В) |
+
+Выбор хранится в переменной UEFI `BpiR4BoardOptions` (по умолчанию: SD-карта, SFP+, модуль
+Wi-Fi есть) и действует для загрузчика ОС, запущенного после сохранения, сброс не нужен. Вариант
+eMMC только описывает накопитель ОС: сама прошивка грузится с SD-карты, пока `MsdcDxe` не умеет eMMC.
+
+Оверлеи, найденные на файловой системе загружаемого образа, применяются после них, а DTB,
+найденный там, заменяет всё:
 
 | Путь на ESP/USB (относительно корня ФС) | Что делает |
 |---|---|

@@ -67,10 +67,28 @@ SMP (4 cores), EFI runtime (reboot/shutdown from the OS), SMBIOS work.
 
 ### Device tree and overlays
 
-The board DTB is built into the firmware — `mt7988a-bananapi-bpi-r4.dts` from the Linux kernel
-(`sources/edk2-platforms/Platform/BananaPi/BPI-R4/DeviceTree/`). Before booting the OS
-`FdtPlatformDxe` looks at the file system the image is loaded from and applies
-(on top of the built-in one):
+The DTB the OS gets is assembled by the firmware from
+`sources/edk2-platforms/Platform/BananaPi/BPI-R4/DeviceTree/`:
+
+- the board and SoC dtsi files of the vanilla Linux kernel named in `configs/dts-source.conf`
+  (`make dts-sync` copies them unchanged; v7.3.8 at the moment);
+- the board DTS of the firmware on top of them (`bpi-r4.dts`): what every BPI-R4 has and the
+  SPI NAND layout of the firmware image;
+- the overlays selected in Setup → Front Page → **Board Options**, merged at ReadyToBoot:
+
+| Option | Overlays |
+|---|---|
+| Storage device: SD card / eMMC | `bpi-r4-sd` / `bpi-r4-emmc` (MSDC0) |
+| Port type: SFP+ cage / 2.5GbE | `bpi-r4-sfp2` / `bpi-r4-2g5` (gmac1) |
+| Wi-Fi module fitted | `bpi-r4-wifi` (BPI-R4-NIC-BE14: two mt7996 radios, their MAC EEPROMs, 12 V) |
+
+The selection is kept in the UEFI variable `BpiR4BoardOptions` (defaults: SD card, SFP+,
+Wi-Fi fitted) and applies to the OS loader started after it is saved, no reset needed. The eMMC
+choice describes the storage to the OS only: the firmware itself boots from the SD card until
+`MsdcDxe` learns eMMC.
+
+Overlays found on the file system the OS loader is loaded from are applied after them, and a DTB
+found there replaces everything:
 
 | Path on the ESP/USB (relative to the file system root) | What it does |
 |---|---|

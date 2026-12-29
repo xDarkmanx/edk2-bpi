@@ -59,9 +59,15 @@ Two states are told apart below:
 
 ### Handover to the OS
 
-- The device tree for the OS (EBBR): the board DTS from the Linux kernel is built into the firmware
-  and published through the configuration table (`FdtPlatformDxe`) — **verified 2026-12-17**: the
-  kernel 6.12.117 of the Debian installer started (4 CPUs, EFI runtime, SMBIOS).
+- The device tree for the OS (EBBR), published through the configuration table (`FdtPlatformDxe`) —
+  **verified 2026-12-17** with the DTB of the board kernel: the kernel 6.12.117 of the Debian
+  installer started (4 CPUs, EFI runtime, SMBIOS).
+- Since 2026-12-29 the DTB is built from the dtsi files of the vanilla kernel (v7.3.8,
+  `configs/dts-source.conf`, `make dts-sync`) and the board DTS of the firmware; how the board is
+  populated is chosen in Setup → Front Page → "Board Options" (`BpiR4BoardOptionsDxe`) and merged
+  at ReadyToBoot as overlays from the firmware volume: the SD card or eMMC on MSDC0, the second
+  port as the SFP+ cage or 2.5GbE, the Wi-Fi module BPI-R4-NIC-BE14 — **written**, not yet tried on
+  the board.
 - A DTB of the user's own (`\dtb\<name>.dtb`) and overlays (`\dtb\overlays\*.dtbo`,
   `\dtb\overlays\<name>\*.dtbo`) are taken from the file system of the image being started at
   ReadyToBoot — **verified**.
@@ -124,7 +130,7 @@ Two states are told apart below:
 - A vendor image with its own device tree lays UBI over the whole NAND after 2 MiB: once it has run, the
   variable store is gone.
 - eMMC is not supported: MSDC0 is shared with the SD slot, a pin switch and the eMMC initialisation
-  (CMD1, 8 bit) are needed.
+  (CMD1, 8 bit) are needed. The eMMC choice of "Board Options" describes the storage to the OS only.
 - The interface is text over UART; the board has no HDMI output.
 - No network in UEFI: the driver was removed (see above); the firmware boots from the SD card and USB only.
 
