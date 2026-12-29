@@ -64,8 +64,9 @@
 - С 29.12.2026 DTB собирается из dtsi-файлов ванильного ядра (v7.3.8, `configs/dts-source.conf`,
   `make dts-sync`) и DTS платы самой прошивки; комплектация платы выбирается в Setup → Front Page →
   «Board Options» (`BpiR4BoardOptionsDxe`, в Device Manager) и подмешивается при ReadyToBoot оверлеями из тома прошивки:
-  SD-карта или eMMC на MSDC0, второй порт — SFP+ или 2.5GbE, модуль Wi-Fi BPI-R4-NIC-BE14 — **написано**, на
-  плате ещё не пробовалось.
+  SD-карта или eMMC на MSDC0, второй порт — SFP+ или 2.5GbE, модуль Wi-Fi BPI-R4-NIC-BE14. Форма видна в Device Manager,
+  который раньше был пуст: UiApp показывает в нём только формсеты категории gEfiHiiPlatformSetupFormsetGuid —
+  **проверено 29.12.2026**; переключение под ОС пока не пробовалось.
 - Своий DTB (`\dtb\<name>.dtb`) и оверлеи (`\dtb\overlays\*.dtbo`, `\dtb\overlays\<name>\*.dtbo`)
   берутся с файловой системы загружаемого образа при ReadyToBoot — **проверено**.
 - DTB пересобирается при изменении включаемого `.dtsi` (d5ed65d) — инкрементальная сборка держала старый.

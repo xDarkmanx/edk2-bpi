@@ -66,8 +66,9 @@ Two states are told apart below:
   `configs/dts-source.conf`, `make dts-sync`) and the board DTS of the firmware; how the board is
   populated is chosen in Setup → Device Manager → "Board Options" (`BpiR4BoardOptionsDxe`) and merged
   at ReadyToBoot as overlays from the firmware volume: the SD card or eMMC on MSDC0, the second
-  port as the SFP+ cage or 2.5GbE, the Wi-Fi module BPI-R4-NIC-BE14 — **written**, not yet tried on
-  the board.
+  port as the SFP+ cage or 2.5GbE, the Wi-Fi module BPI-R4-NIC-BE14. The form is in the Device Manager,
+  which was empty before: UiApp lists there the form sets of the category gEfiHiiPlatformSetupFormsetGuid
+  only — **verified 2026-12-29**; the switching with an OS running is not tried yet.
 - A DTB of the user's own (`\dtb\<name>.dtb`) and overlays (`\dtb\overlays\*.dtbo`,
   `\dtb\overlays\<name>\*.dtbo`) are taken from the file system of the image being started at
   ReadyToBoot — **verified**.
