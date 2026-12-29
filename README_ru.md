@@ -21,27 +21,38 @@ BootROM → BL2 (TF-A: инициализация DRAM, читает FIP с SD)
 
 ## Статус
 
-Проверено на плате (BPI-R4, 8 GiB DDR4):
+Проверено на плате (BPI-R4 с 8 GiB DDR4):
 
-- старт EDK2 из BL31, определение объёма RAM, UART-консоль, сброс и выключение через PSCI;
-- SD-карта (MSDC) — загрузка с ESP, файловые системы FAT в Shell и Setup;
+- старт EDK2 из BL31, определение объёма RAM, UART-консоль, сброс через PSCI;
+- SD-карта (MSDC): файловые системы в Shell и Setup, загрузка загрузчика ОС с SD-карты;
 - USB 3.0 (xHCI) вместе с впаянным в плату хабом VL822: модем, кардридер, hotplug, загрузка с USB;
 - NVMe SSD в слоте M.2 (PCIe Gen3 x1 — корневой комплекс SoC): диск, его GPT-разделы и пункт загрузки;
-- ID EEPROM (ONIE TlvInfo) — просмотр и правка в Setup (Device Manager → ID EEPROM);
-- устройство-дерево (DTB) для ОС: собирается в прошивку из dtsi-файлов ванильного ядра Linux
-  (`make dts-sync`) и DTS платы самой прошивки; комплектация платы (SD-карта или eMMC, второй
-  порт SFP+ или 2.5GbE, модуль Wi-Fi) выбирается в Setup — «Board Options» — и подмешивается
-  оверлеями; отдаётся через EBBR configuration table, DTB и оверлеи можно переопределять с ESP;
+- ID EEPROM (ONIE TlvInfo): читается при старте, просмотр и правка в Setup (Device Manager → ID EEPROM);
+- Setup: Device Manager с формами платы, Front Page с баннером данных платы, UEFI Shell, Boot Manager;
+  SMBIOS из EEPROM и RAM;
 - энергонезависимые переменные UEFI в SPI NAND: BootOrder, Boot#### и опции, заданные загрузчиком ОС,
-  переживают перезагрузку и снятие питания (сама прошивка пока грузится с SD).
+  переживают перезагрузку и снятие питания (сама прошивка пока грузится с SD);
+- GRUB установщика Debian стартовал с SD-карты и с USB;
+- устройство-дерево (DTB) для ОС отдаётся через EBBR configuration table — проверено 17.12.2026
+  на DTB ядра платы; свой DTB и оверлеи берутся с файловой системы, с которой запускается загрузчик ОС.
+
+Написано, плата ещё не подтвердила:
+
+- устройство-дерево с 29.12.2026: DTB собирается из dtsi-файлов ванильного ядра Linux (v7.3.8,
+  `make dts-sync`) и DTS платы самой прошивки; комплектация платы (SD-карта или eMMC, второй порт
+  SFP+ или 2.5GbE, модуль Wi-Fi BPI-R4-NIC-BE14) выбирается в Setup — Device Manager → «Board Options» —
+  и подмешивается оверлеями; форма видна в Device Manager (**проверено 29.12.2026**), ванильное ядро
+  с этим DTB ещё не запускалось;
+- доступ к хранилищу переменных прошивки из ОС в runtime.
 
 Пока нет:
 
 - загрузки с SPI NAND (там пока живут только переменные UEFI; прошивка грузится с SD);
+- выключения (`reset -s`): BL31 отвечает «unsupported» и паникует — настоящее выключение идёт через PMIC;
+- eMMC: вариант в «Board Options» описывает накопитель для ОС, сама прошивка с eMMC не грузится;
 - сохранности переменных при запуске заводского образа: его раздел UBI накрывает весь SPI NAND после 2 МиБ, и
   после запуска заводского загрузчика или его ОС переменные пропадают (прошивка заводит чистое хранилище);
-- eMMC (шина MSDC0 делится с SD-картой — нужен переключатель выводов и правка драйвера);
-- сеть (SNP/HTTP Boot), графика.
+- графики (интерфейс текстовый, по UART; HDMI на плате нет).
 
 ## Компоненты и версии
 
@@ -51,20 +62,24 @@ BootROM → BL2 (TF-A: инициализация DRAM, читает FIP с SD)
 | Компонент | Репозиторий, ветка | Коммит | Что даёт |
 |---|---|---|---|
 | TF-A (MediaTek APSOC) | `frank-w/u-boot`, `mtk-atf-2026` | `5ef7f379d5d9` | BL2 + BL31, FIP |
+| Исходники устройства-дерева | `torvalds`/stable, `linux-7.3.y` | `5c9866169944` (v7.3.8) | dtsi платы и SoC, заголовки dt-bindings — копируются в платформу через `make dts-sync` |
 | EDK2 | `tianocore/edk2`, `master` | `2970e5699ba6` | BL33, BaseTools |
 | Платформа EDK2 | `sources/edk2-platforms/` (в этом репозитории, в git) | — | `Silicon/MediaTek/MT7988`, `Platform/BananaPi/BPI-R4` |
 
 Небольшие правки upstream-деревьев лежат патчами в `patches/` и применяются при сборке.
 
-> Пин TF-A переведён с `mtk-atf-2025` (`b03fcfbc2285`, TF-A 2.12, проверен на плате)
-> на `mtk-atf-2026` (`5ef7f379d5d9`, TF-A 2.14) 18.12.2026 и проходит проверку на плате.
+> Пин TF-A переведён с `mtk-atf-2025` (`b03fcfbc2285`, TF-A 2.12) на `mtk-atf-2026`
+> (`5ef7f379d5d9`, TF-A 2.14) 18.12.2026 и с тех пор проверен на плате.
 > Если новая версия ведёт себя иначе — откатите `ATF_COMMIT` в `configs/atf-source.conf`.
 
 ## Что нужно
 
 - хост x86_64 с Linux, Docker (сборка идёт в контейнере), `git`, `make`, `python3`
   (для `make preflight`) и около 2 ГиБ под исходники;
-- Banana Pi BPI-R4, SD-карта (≥ 1 ГиБ), USB-UART платформы (порт USB-C, 115200 8n1).
+- Banana Pi BPI-R4, SD-карта (≥ 1 ГиБ), USB-UART платформы (порт USB-C, 115200 8n1);
+- только для `make dts-sync`: клон stable-дерева ядра в `sources/linux` с коммитом из
+  `configs/dts-source.conf` (исходники устройства-дерева уже лежат в репозитории, клон нужен
+  лишь чтобы сдвинуть пин).
 
 ## Сборка
 
@@ -74,22 +89,39 @@ cd edk2-bpi
 
 make docker-build      # образ Docker с кросс-компилятором aarch64 (один раз, ~10 минут)
 make fetch-all         # TF-A и EDK2 на запиненных коммитах (на хосте, ~400 МиБ)
-make uefi-image        # EDK2 → BL2 + FIP → образ SD
+make uefi-image        # EDK2 → BL2 + FIP → образ SD (плата 8 GiB; RAM=4g — для платы с 4 GiB)
 ```
 
 Полный список целей и параметров — `make help`. Результаты:
 
 | Файл | Что это |
 |---|---|
-| `output/images/bpi-r4-sdmmc-8g-uefi-<дата>.img` | готовый образ прошивки, 24 МиБ (GPT + BL2 + FIP) |
-| `output/atf/bl2-sdmmc-8g-uefi.img` | BL2 — в раздел `bl2` |
-| `output/atf/fip-sdmmc-8g-uefi.bin` | FIP: BL31 + BL33 (EDK2) — в раздел `fip` |
+| `output/images/bpi-r4-sdmmc-<8g|4g>-uefi-<дата>.img` | готовый образ прошивки, 24 МиБ (GPT + BL2 + FIP) |
+| `output/atf/bl2-sdmmc-<8g|4g>-uefi.img` | BL2 — в раздел `bl2` |
+| `output/atf/fip-sdmmc-<8g|4g>-uefi.bin` | FIP: BL31 + BL33 (EDK2) — в раздел `fip` |
 | `output/edk2/BL33_AP_UEFI.Fv` | EDK2 как BL33 (то, что кладётся в FIP) |
 | `output/edk2/build-DEBUG.log` | полный лог сборки EDK2 |
 
-Параметры: `RAM=4g|8g` (по умолчанию 8g), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — подробный лог
+Параметры: `RAM=4g|8g` (по умолчанию 8g, см. ниже), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — подробный лог
 в UART), `IMAGE_MB=24`, `COMPRESS=1` (сжать BL31/BL33 внутри FIP либо готовый образ для
 `create-sd-image`). Сборка без образа SD: `make edk2-build` и `make atf-build`.
+
+### Плата с 4 GiB и плата с 8 GiB
+
+BPI-R4 выпускается с 4 GiB и с 8 GiB DDR4. Для прошивки они различаются только инициализацией DRAM —
+это дело BL2, поэтому под каждый объём собирается свой образ; `8g` — по умолчанию:
+
+| Плата | Сборка | Образ |
+|---|---|---|
+| 8 GiB DDR4 (по умолчанию) | `make uefi-image` | `output/images/bpi-r4-sdmmc-8g-uefi-<дата>.img` |
+| 4 GiB DDR4 | `make uefi-image RAM=4g` | `output/images/bpi-r4-sdmmc-4g-uefi-<дата>.img` |
+
+- Различие — флаг `DDR4_4BG_MODE` инициализации DRAM в BL2 (включён для платы с 8 GiB); BL31 и EDK2
+  одинаковы, настоящий объём RAM EDK2 определяет сам при старте.
+- Что записано на карте, видно в загрузочном логе: `BL2: ... bpi-r4-uefi-sdmmc-<4g|8g>-<коммит>`;
+  найденный объём RAM показывают баннер Front Page и SMBIOS.
+- Образы обоих объёмов лежат в `output/` рядом; `atf-build` и `create-sd-image` тоже принимают `RAM=`.
+- Проверено на плате: образ для 8 GiB. Сборка для 4 GiB на плате ещё не пробовалась.
 
 Пошагово для новичка: [docs/installation_ru.md](docs/installation_ru.md) — записать карту
 и первый запуск; [docs/usage_ru.md](docs/usage_ru.md) — работа с UEFI, загрузка ОС, DTB и оверлеи;
@@ -112,25 +144,29 @@ make uefi-image        # EDK2 → BL2 + FIP → образ SD
 ## Структура проекта
 
 ```
-configs/          пины исходников: <компонент>-source.conf (REPO, BRANCH, COMMIT)
+configs/          пины исходников: <компонент>-source.conf (REPO, BRANCH, COMMIT);
+                  dts-source.conf — ядро, из которого берутся исходники устройства-дерева
 patches/atf/      патчи TF-A (series + *.patch, patch -p1 из корня дерева)
 patches/edk2/     патчи tianocore/edk2 (то же)
 scripts/          fetch, применение патчей, сборка TF-A и EDK2, образ SD
-tools/            preflight.py — статическая проверка платформы без сборки
+tools/            preflight.py — статическая проверка платформы без сборки;
+                  sync-dts.py — исходники устройства-дерева из ядра в платформу (make dts-sync)
 sources/
   edk2-platforms/  наша платформа EDK2 (в git):
     Silicon/MediaTek/MT7988/    драйверы (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe), библиотеки SoC
     Silicon/MediaTek/           общие библиотеки (PlatformBootManagerLib, PlatformHookLib), FDF-правила
-    Platform/BananaPi/BPI-R4/   DSC/FDF платы, HII (ID EEPROM), DeviceTree/ (DTS из ядра Linux)
+    Platform/BananaPi/BPI-R4/   DSC/FDF платы, формы платы (ID EEPROM, Board Options),
+                                DeviceTree/ (dtsi ванильного ядра, DTS платы, оверлеи)
   atf/, edk2-core/ деревья TF-A и EDK2 (создаются make fetch-all, пересоздаются)
-infra/            APT-сервер (aptly + гейтвей + панель) и будущий HTTP Boot — см. infra/README_ru.md
+  linux/           клон ядра для make dts-sync (Makefile его не скачивает)
+infra/            APT-сервер (aptly, гейтвей, панель) — см. infra/README_ru.md
 docs/             установка, использование, разработка (английский; *_ru.md — русский);
                   board/ — эталонные снимки с платы (устройства-деревья, config ядра, тексты даташита, дампы BL2/FIP)
 output/           (создаётся при сборке) BL2, FIP, BL33, образы SD, логи
 ```
 
 Из `sources/` в git лежит только `edk2-platforms/` — его не удалять (случайно удалённый возвращает
-`git checkout -- sources/edk2-platforms`). `atf/` и `edk2/` — одноразовые: `make fetch-all` скачает заново.
+`git checkout -- sources/edk2-platforms`). `atf/` и `edk2-core/` — одноразовые: `make fetch-all` скачает заново.
 
 ## Патчи
 
@@ -148,6 +184,6 @@ output/           (создаётся при сборке) BL2, FIP, BL33, об�
 ## Лицензия
 
 BSD-2-Clause-Patent — как у EDK2 и TF-A ([LICENSE](LICENSE)). Файлы, перенесённые из ядра
-Linux (DTS платы), сохраняют двойную лицензию `GPL-2.0-only OR MIT`; используется вариант MIT.
+Linux (исходники устройства-дерева), сохраняют двойную лицензию `GPL-2.0-only OR MIT`; используется вариант MIT.
 Патчи к EDK2 оформлены для отправки в tianocore (там требуется BSD-2-Clause-Patent).
 Каталог `infra/` (APT-сервер aptly, гейтвей и панель) — MIT, см. [infra/LICENSE](infra/LICENSE).

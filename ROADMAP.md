@@ -3,7 +3,7 @@
 English | [Русская версия](ROADMAP_ru.md)
 
 What is done in edk2-bpi, what the board shows today, and what comes next. State of
-2026-12-27, the code at 5356b66. The day-to-day instructions live in the documents named
+2026-12-29, the code at a96bb1f. The day-to-day instructions live in the documents named
 at the bottom; this file follows the milestones only and is updated together with its
 Russian twin.
 
@@ -19,6 +19,11 @@ Two states are told apart below:
 - TF-A 2.14 (`mtk-atf-2026`, `5ef7f379d5d9`) as BL2 and BL31: DRAM of 8 GiB, the FIP read from
   the SD card, reset through PSCI — **verified 2026-12-18**. The previous pin `mtk-atf-2025`
   (TF-A 2.12) stays as a fallback: `make uefi-image ATF_COMMIT=<sha> ATF_BRANCH=<branch>`.
+- The two kinds of the board, with 4 GiB and with 8 GiB of DDR4: the image is built per size
+  (`RAM=4g|8g`, the default is `8g`); only the DRAM initialisation of BL2 differs
+  (`DDR4_4BG_MODE`), BL31 and EDK2 are the same, EDK2 finds the real size at start. Everything
+  below was verified on the 8 GiB board; the 4 GiB image (`make uefi-image RAM=4g`) has not been
+  tried on a board — **written**.
 - EDK2 `2970e5699ba6` as BL33, with all submodules, on a PEI-less SEC of the platform: RAM size
   detection, the console on UART (the UART is taken out of the MediaTek high-speed mode left by
   BL31), reset through PSCI — the first start on the board 2026-12-13.
@@ -32,7 +37,7 @@ Two states are told apart below:
 ### Storage
 
 - SD card (MSDC, `MsdcDxe`): the host initialises the card, `SdDxe` works on top of it; FAT in
-  Shell and Setup, boot from the ESP — **verified**.
+  Shell and Setup, an OS loader booted from the card — **verified**.
 - USB 3.0 (xHCI, `Mt7988UsbDxe`) with the on-board VL822 hub: the modem (Quectel RM520N), the card
   reader, hotplug, boot from USB — **verified 2026-12-17**; the patches `edk2/0002`–`0004`
   (interrupt endpoints of the MediaTek xHCI, port power of SuperSpeed hubs).
@@ -88,11 +93,14 @@ Two states are told apart below:
 - The ISO boots on the board up to the menu of debian-installer — **verified** (with the kernel 7.3.8
   of the mainline tree).
 - The decision of 2026-12-24 (8571eba): the board has one device tree, owned by the firmware and handed
-  to everything it starts — the installer and the installed system see the same board. The kernel of
-  the installer is built from the tree of the board — **in progress**: the builder is being switched
-  to the kernel tree of the board (6.12.92-netrix).
+  to everything it starts — the installer and the installed system see the same board.
 - The decision of 2026-12-27: the system is installed locally. The installer ISO is booted from the USB
   card reader or the SD card, the remote installation is dropped (5356b66).
+- The decision of 2026-12-29: the OS moves to the vanilla kernel line. First the vanilla 7.3.8 is
+  started with the device tree of the firmware, then the kernel is changed on top of it (the
+  `7.4.y-netrix` branch of the `bpi-kernel` repository). The kernel `6.12-netrix` of the installed
+  system does not understand this device tree; the installer is to be rebuilt on the new kernel —
+  not done yet.
 
 ### Build and repository
 
@@ -101,7 +109,13 @@ Two states are told apart below:
   `patches/*/series` with `patch -p1`, idempotently; `<COMP>_COMMIT` and `<COMP>_BRANCH` override a pin
   for one run.
 - `make preflight`: the static check of the platform without a build (the components of the DSC and FDF
-  files, the apriori files, the PCD sections, the include directories of the DEC files).
+  files, the apriori files, the PCD sections, the include directories of the DEC files, the source
+  files of every INF, the GUIDs the device tree parts and the form sets name each other by).
+- `make dts-sync` (`tools/sync-dts.py`, `configs/dts-source.conf`): the dtsi files and dt-bindings
+  headers of the vanilla kernel are copied unchanged into the platform from the clone `sources/linux`
+  at the pinned commit; the board DTS and the overlays of the firmware are the firmware's own.
+- The README tells the two kinds of the board apart: 8 GiB DDR4 (the default build) and 4 GiB
+  (`RAM=4g`).
 - The layout of 2026-12-18: `sources/edk2-core` as the workspace of EDK2, the platform in
   `sources/edk2-platforms` tracked in git, the reference trees (`references/`) and the build artefacts
   (`output/`) out of git, `docs/board` with the captures from the board.
@@ -118,23 +132,26 @@ Two states are told apart below:
 - eMMC is not supported: MSDC0 is shared with the SD slot, a pin switch and the eMMC initialisation
   (CMD1, 8 bit) are needed. The eMMC choice of "Board Options" describes the storage to the OS only.
 - The interface is text over UART; the board has no HDMI output.
-- The firmware boots from the SD card and USB only.
+- The 4 GiB board: the image `RAM=4g` is built, but no such board has been at hand to try it on.
 
 ## Next
 
-1. The installer on the board: the kernel of the board in the ISO (in progress), the ISO booted from the
-   USB card reader or the SD card, the menu on ttyS0; the installer leaves `bl2`, `fip` and `uefi-nv`
-   alone.
-2. The fixups of U-Boot in the published DTB: the MAC addresses from the ID EEPROM in the `gmac0..2`
+1. The vanilla kernel 7.3.8 started with the DTB of the firmware, with the overlays of "Board Options"
+   tried under a running OS: SD card or eMMC, the SFP+ cage or 2.5GbE, the Wi-Fi module.
+2. The installer on the board with a kernel that understands the device tree of the firmware (the
+   vanilla one first): the ISO booted from the USB card reader or the SD card, the menu on ttyS0; the
+   installer leaves `bl2`, `fip` and `uefi-nv` alone.
+3. The fixups of U-Boot in the published DTB: the MAC addresses from the ID EEPROM in the `gmac0..2`
    nodes (the kernel gets random ones under the firmware) and the ramoops node at 0x42ff0000.
-3. Powering off through the PMIC RT5190A instead of the panic of BL31.
-4. Four CPUs in Linux with the TF-A pin of 2026 (PSCI `CPU_ON`) — not checked yet.
-5. An OS booted from the NVMe SSD, once the installer can put the ESP on it.
-6. Booting from the SPI NAND: BL2 in the blocks 0–7, the FIP at 0x580000, the variables at 0x980000,
+4. Powering off through the PMIC RT5190A instead of the panic of BL31.
+5. Four CPUs in Linux with the TF-A pin of 2026 (PSCI `CPU_ON`) — not checked yet.
+6. An OS booted from the NVMe SSD, once the installer can put the ESP on it.
+7. The board with 4 GiB of DDR4: the image `RAM=4g` tried on it.
+8. Booting from the SPI NAND: BL2 in the blocks 0–7, the FIP at 0x580000, the variables at 0x980000,
    installed with `nandupdate` from the SD image.
-7. eMMC in `MsdcDxe`.
-8. The OUI and the range of MAC addresses of the product boards in the ID EEPROM (the board carries the
-   factory record for now).
+9. eMMC in `MsdcDxe`.
+10. The OUI and the range of MAC addresses of the product boards in the ID EEPROM (the board carries the
+    factory record for now).
 
 ## Documents
 

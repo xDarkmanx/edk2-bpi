@@ -21,29 +21,39 @@ The interface is text-only over UART (the board has no HDMI output): `Esc`/`F2` 
 
 ## Status
 
-Verified on the board (BPI-R4, 8 GiB DDR4):
+Verified on the board (BPI-R4 with 8 GiB DDR4):
 
-- EDK2 starts from BL31, RAM size detection, UART console, reset and shutdown through PSCI;
-- SD card (MSDC) — boot from the ESP, FAT file systems in Shell and Setup;
+- EDK2 starts from BL31, RAM size detection, UART console, reset through PSCI;
+- SD card (MSDC): the file systems in Shell and Setup, boot of an OS loader from the SD card;
 - USB 3.0 (xHCI) together with the on-board VL822 hub: modem, card reader, hotplug, boot from USB;
 - NVMe SSD in the M.2 slot (PCIe Gen3 x1 root complex of the SoC): the disk, its GPT partitions and a boot option;
-- ID EEPROM (ONIE TlvInfo) — view and edit in Setup (Device Manager → ID EEPROM);
-- device tree (DTB) for the OS: built into the firmware from the dtsi files of the vanilla
-  Linux kernel (`make dts-sync`) and the board DTS of the firmware; how the board is
-  populated (SD card or eMMC, SFP+ or 2.5GbE second port, Wi-Fi module) is chosen in
-  Setup — "Board Options" — and merged as overlays; published through the EBBR
-  configuration table, DTB and overlays can be overridden from the ESP;
-- SMBIOS, UEFI Shell, Boot Manager, Front Page;
+- ID EEPROM (ONIE TlvInfo): read at start, viewed and edited in Setup (Device Manager → ID EEPROM);
+- Setup: the Device Manager with the forms of the board, the Front Page with the banner of the board data,
+  UEFI Shell, Boot Manager; SMBIOS from the EEPROM and the RAM;
 - non-volatile UEFI variables in the SPI NAND: BootOrder, Boot#### and the options set from
-  the OS loader survive a reboot and a power cycle (the firmware itself is still loaded from SD).
+  the OS loader survive a reboot and a power cycle (the firmware itself is still loaded from SD);
+- the GRUB of the Debian installer started from the SD card and from USB;
+- the device tree (DTB) for the OS handed over through the EBBR configuration table — verified
+  2026-12-17 with the DTB of the board kernel; a DTB and overlays of the user's own are taken
+  from the file system the OS loader is started from.
+
+Written, the board has not confirmed it yet:
+
+- the device tree since 2026-12-29: the DTB is built from the dtsi files of the vanilla Linux kernel
+  (v7.3.8, `make dts-sync`) and the board DTS of the firmware; how the board is populated (SD card
+  or eMMC, SFP+ or 2.5GbE second port, the Wi-Fi module BPI-R4-NIC-BE14) is chosen in Setup —
+  Device Manager → "Board Options" — and merged as overlays; the form is in the Device Manager
+  (**verified 2026-12-29**), the vanilla kernel has not been started with this DTB yet;
+- the variable store of the firmware reachable from the OS runtime.
 
 Not yet:
 
 - booting from the SPI NAND (only the UEFI variables live there so far; the firmware is loaded from SD);
+- powering off (`reset -s`): BL31 answers "unsupported" and panics — a real power-off goes through the PMIC;
+- eMMC: the "Board Options" choice describes it to the OS; the firmware itself does not boot from eMMC;
 - variables surviving the vendor image: its UBI partition covers the whole SPI NAND after 2 MiB, so once the
   vendor loader or its OS has run, the variables are gone (the firmware then starts an empty store);
-- eMMC (the MSDC0 bus is shared with the SD slot — needs a pin switch and driver work);
-- network (SNP/HTTP Boot), graphics.
+- graphics (the interface is text over UART, the board has no HDMI output).
 
 ## Components and versions
 
@@ -53,20 +63,24 @@ commits the project is built and verified with. Pins are in `configs/`:
 | Component | Repository, branch | Commit | Provides |
 |---|---|---|---|
 | TF-A (MediaTek APSOC) | `frank-w/u-boot`, `mtk-atf-2026` | `5ef7f379d5d9` | BL2 + BL31, FIP |
+| Device tree sources | `torvalds`/stable, `linux-7.3.y` | `5c9866169944` (v7.3.8) | board and SoC dtsi files, dt-bindings headers — copied into the platform with `make dts-sync` |
 | EDK2 | `tianocore/edk2`, `master` | `2970e5699ba6` | BL33, BaseTools |
 | Platform | `sources/edk2-platforms/` (this repository) | — | `Silicon/MediaTek/MT7988`, `Platform/BananaPi/BPI-R4` |
 
 Small changes to the upstream trees are kept as patches in `patches/` and applied at build time.
 
-> The TF-A pin moved from `mtk-atf-2025` (`b03fcfbc2285`, TF-A 2.12, verified on the board)
-> to `mtk-atf-2026` (`5ef7f379d5d9`, TF-A 2.14) on 2026-12-18 and is being verified on the board.
+> The TF-A pin moved from `mtk-atf-2025` (`b03fcfbc2285`, TF-A 2.12) to `mtk-atf-2026`
+> (`5ef7f379d5d9`, TF-A 2.14) on 2026-12-18 and is verified on the board since.
 > If the new version behaves differently, revert `ATF_COMMIT` in `configs/atf-source.conf`.
 
 ## Requirements
 
 - x86_64 Linux host with Docker (the build runs in a container), `git`, `make`, `python3`
   (for `make preflight`) and about 2 GiB for the sources;
-- Banana Pi BPI-R4, SD card (≥ 1 GiB), the platform's USB-UART (USB-C port, 115200 8n1).
+- Banana Pi BPI-R4, SD card (≥ 1 GiB), the platform's USB-UART (USB-C port, 115200 8n1);
+- for `make dts-sync` only: a clone of the stable kernel tree in `sources/linux` holding the commit of
+  `configs/dts-source.conf` (the device tree sources are already in the repository; the clone is
+  needed to move the pin only).
 
 ## Building
 
@@ -76,22 +90,40 @@ cd edk2-bpi
 
 make docker-build      # Docker image with the aarch64 cross compiler (once, ~10 minutes)
 make fetch-all         # TF-A and EDK2 at the pinned commits (on the host, ~400 MiB)
-make uefi-image        # EDK2 → BL2 + FIP → SD image
+make uefi-image        # EDK2 → BL2 + FIP → SD image (8 GiB board; RAM=4g for the 4 GiB one)
 ```
 
 The full list of targets and parameters — `make help`. Results:
 
 | File | What it is |
 |---|---|
-| `output/images/bpi-r4-sdmmc-8g-uefi-<date>.img` | ready firmware SD image, 24 MiB (GPT + BL2 + FIP) |
-| `output/atf/bl2-sdmmc-8g-uefi.img` | BL2 — goes to the `bl2` partition |
-| `output/atf/fip-sdmmc-8g-uefi.bin` | FIP: BL31 + BL33 (EDK2) — goes to the `fip` partition |
+| `output/images/bpi-r4-sdmmc-<8g|4g>-uefi-<date>.img` | ready firmware SD image, 24 MiB (GPT + BL2 + FIP) |
+| `output/atf/bl2-sdmmc-<8g|4g>-uefi.img` | BL2 — goes to the `bl2` partition |
+| `output/atf/fip-sdmmc-<8g|4g>-uefi.bin` | FIP: BL31 + BL33 (EDK2) — goes to the `fip` partition |
 | `output/edk2/BL33_AP_UEFI.Fv` | EDK2 as BL33 (what goes into the FIP) |
 | `output/edk2/build-DEBUG.log` | full EDK2 build log |
 
-Parameters: `RAM=4g|8g` (default 8g), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — verbose UART log),
+Parameters: `RAM=4g|8g` (default 8g, see below), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — verbose UART log),
 `IMAGE_MB=24`, `COMPRESS=1` (xz-compress BL31/BL33 inside the FIP, or the ready image for
 `create-sd-image`). Building without an SD image: `make edk2-build` and `make atf-build`.
+
+### Boards with 4 GiB and with 8 GiB
+
+The BPI-R4 comes with 4 GiB or with 8 GiB of DDR4. For the firmware the two differ in the DRAM
+initialisation only, which is BL2's job, so there is one image per size; `8g` is the default:
+
+| Board | Build | Image |
+|---|---|---|
+| 8 GiB DDR4 (default) | `make uefi-image` | `output/images/bpi-r4-sdmmc-8g-uefi-<date>.img` |
+| 4 GiB DDR4 | `make uefi-image RAM=4g` | `output/images/bpi-r4-sdmmc-4g-uefi-<date>.img` |
+
+- The difference is the flag `DDR4_4BG_MODE` of the DRAM initialisation in BL2 (on for the 8 GiB
+  board); BL31 and EDK2 are the same, EDK2 finds the real size of the RAM at start.
+- What is on the card is read from the boot log: `BL2: ... bpi-r4-uefi-sdmmc-<4g|8g>-<commit>`; the
+  amount of RAM EDK2 has found is shown by the Front Page banner and in SMBIOS.
+- The images of both sizes live side by side in `output/`; `atf-build` and `create-sd-image` take
+  `RAM=` as well.
+- Verified on the board: the 8 GiB image. The 4 GiB build has not been tried on a board yet.
 
 Step by step for a newcomer: [docs/installation.md](docs/installation.md) — write the card
 and the first boot; [docs/usage.md](docs/usage.md) — working with the UEFI, booting an OS,
@@ -116,24 +148,29 @@ this on its own).
 ## Project layout
 
 ```
-configs/          source pins: <component>-source.conf (REPO, BRANCH, COMMIT)
+configs/          source pins: <component>-source.conf (REPO, BRANCH, COMMIT);
+                  dts-source.conf — the kernel the device tree sources come from
 patches/atf/      TF-A patches (series + *.patch, patch -p1 from the tree root)
 patches/edk2/     patches for tianocore/edk2 (same)
 scripts/          fetch, patch application, TF-A and EDK2 builds, SD image
-tools/            preflight.py — static check of the platform without a build
+tools/            preflight.py — static check of the platform without a build;
+                  sync-dts.py — the device tree sources of the kernel into the platform (make dts-sync)
 sources/
   edk2-platforms/  our EDK2 platform (tracked in git):
     Silicon/MediaTek/MT7988/    drivers (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe), SoC libraries
     Silicon/MediaTek/           shared libraries (PlatformBootManagerLib, PlatformHookLib), FDF rules
-    Platform/BananaPi/BPI-R4/   board DSC/FDF, HII (ID EEPROM), DeviceTree/ (DTS from the Linux kernel)
+    Platform/BananaPi/BPI-R4/   board DSC/FDF, the forms of the board (ID EEPROM, Board Options),
+                                DeviceTree/ (dtsi of the vanilla kernel, the board DTS, the overlays)
   atf/, edk2-core/ TF-A and EDK2 trees (created by make fetch-all, re-created at will)
+  linux/           the kernel clone for make dts-sync (not fetched by the Makefile)
+infra/            APT repository server (aptly, gateway, panel) — see infra/README.md
 docs/             installation, usage, development (Russian: *_ru.md);
                   board/ — reference captures from the board (device trees, kernel config, datasheet texts, BL2/FIP dumps)
 output/           (created by the build) BL2, FIP, BL33, SD images, logs
 ```
 
 Only `edk2-platforms/` under `sources/` is tracked in git — do not delete it (an accidentally
-deleted copy is restored by `git checkout -- sources/edk2-platforms`). `atf/` and `edk2/` are
+deleted copy is restored by `git checkout -- sources/edk2-platforms`). `atf/` and `edk2-core/` are
 disposable: `make fetch-all` downloads them again.
 
 ## Patches
@@ -152,7 +189,7 @@ How to add or update a patch — [docs/development.md](docs/development.md).
 ## License
 
 BSD-2-Clause-Patent — the same as EDK2 and TF-A ([LICENSE](LICENSE)). Files carried over
-from the Linux kernel (the board DTS) keep their dual license `GPL-2.0-only OR MIT`;
+from the Linux kernel (the device tree sources) keep their dual license `GPL-2.0-only OR MIT`;
 the MIT option is used. The EDK2 patches are formatted for submission to tianocore
 (which requires BSD-2-Clause-Patent). The `infra/` directory (aptly repository server,
 gateway and panel) is MIT-licensed, see [infra/LICENSE](infra/LICENSE).
