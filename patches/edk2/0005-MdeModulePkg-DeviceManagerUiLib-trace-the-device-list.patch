@@ -1,0 +1,116 @@
+MdeModulePkg/DeviceManagerUiLib: trace how the device list is built
+
+Temporary diagnosis for BPI-R4, where the Device Manager opens with an empty
+list. The reference implementation fills the list in the FORM_OPEN callback
+of a hidden statement (CreateDeviceManagerForm -> HiiUpdateForm), and the
+browser reloads the form set afterwards. The trace prints to the serial port
+what every step saw: the constructor, the callback and its question id, each
+form set found in the HII database with its class GUIDs and whether it is
+listed, and the result of HiiUpdateForm.
+
+The list is also built once from the constructor, before the browser is
+involved: every form set of the firmware is in the HII database by then. If
+the list shows up this way, it is the callback path that fails; if it is
+still empty, the list itself is.
+
+Signed-off-by: Semenets V. Pavel <p.semenets@gmail.com>
+
+diff --git a/MdeModulePkg/Library/DeviceManagerUiLib/DeviceManager.c b/MdeModulePkg/Library/DeviceManagerUiLib/DeviceManager.c
+index c20ab86..234c402 100644
+--- a/MdeModulePkg/Library/DeviceManagerUiLib/DeviceManager.c
++++ b/MdeModulePkg/Library/DeviceManagerUiLib/DeviceManager.c
+@@ -535,6 +535,8 @@ CreateDeviceManagerForm (
+   BufferSize = 0;
+   Buffer     = NULL;
+ 
++  DEBUG ((DEBUG_INFO, "Dm: building the device list of form 0x%x\n", NextShowFormId));
++
+   HiiHandle      = gDeviceManagerPrivate.HiiHandle;
+   AddNetworkMenu = FALSE;
+   AddItemCount   = 0;
+@@ -604,6 +606,7 @@ CreateDeviceManagerForm (
+   for (Index = 0; HiiHandles[Index] != NULL; Index++) {
+     Status = HiiGetFormSetFromHiiHandle (HiiHandles[Index], &Buffer, &BufferSize);
+     if (EFI_ERROR (Status)) {
++      DEBUG ((DEBUG_INFO, "Dm: HII handle %d: no form set (%r)\n", Index, Status));
+       continue;
+     }
+ 
+@@ -617,8 +620,22 @@ CreateDeviceManagerForm (
+ 
+       ClassGuidNum = (UINT8)(((EFI_IFR_FORM_SET *)Ptr)->Flags & 0x3);
+       ClassGuid    = (EFI_GUID *)(VOID *)(Ptr + sizeof (EFI_IFR_FORM_SET));
++      String       = HiiGetString (HiiHandles[Index], ((EFI_IFR_FORM_SET *)Ptr)->FormSetTitle, NULL);
++      DEBUG ((
++        DEBUG_INFO,
++        "Dm: HII handle %d: form set %g, %d class GUID(s), title '%s'\n",
++        Index,
++        &((EFI_IFR_FORM_SET *)Ptr)->Guid,
++        ClassGuidNum,
++        String
++        ));
++      if (String != NULL) {
++        FreePool (String);
++      }
++
+       while (ClassGuidNum-- > 0) {
+         if (CompareGuid (&gEfiHiiPlatformSetupFormsetGuid, ClassGuid) == 0) {
++          DEBUG ((DEBUG_INFO, "Dm:   not listed: class gEfiHiiPlatformSetupFormsetGuid\n"));
+           ClassGuid++;
+           continue;
+         }
+@@ -726,6 +743,7 @@ CreateDeviceManagerForm (
+           }
+         }
+ 
++        DEBUG ((DEBUG_INFO, "Dm:   listed\n"));
+         break;
+       }
+ 
+@@ -738,13 +756,14 @@ CreateDeviceManagerForm (
+     BufferSize = 0;
+   }
+ 
+-  HiiUpdateForm (
+-    HiiHandle,
+-    &mDeviceManagerGuid,
+-    NextShowFormId,
+-    StartOpCodeHandle,
+-    EndOpCodeHandle
+-    );
++  Status = HiiUpdateForm (
++             HiiHandle,
++             &mDeviceManagerGuid,
++             NextShowFormId,
++             StartOpCodeHandle,
++             EndOpCodeHandle
++             );
++  DEBUG ((DEBUG_INFO, "Dm: HiiUpdateForm: %r\n", Status));
+ 
+   HiiFreeOpCodeHandle (StartOpCodeHandle);
+   HiiFreeOpCodeHandle (EndOpCodeHandle);
+@@ -857,7 +876,10 @@ DeviceManagerCallback (
+     // Update device manager page when form opens, because options may add or remove.
+     //
+     if (QuestionId == 0x1212) {
++      DEBUG ((DEBUG_INFO, "Dm: FORM_OPEN 0x1212: building the device list\n"));
+       CreateDeviceManagerForm (DEVICE_MANAGER_FORM_ID);
++    } else {
++      DEBUG ((DEBUG_INFO, "Dm: FORM_OPEN 0x%x: not the device list question\n", QuestionId));
+     }
+ 
+     return EFI_SUCCESS;
+@@ -939,6 +961,13 @@ DeviceManagerUiLibConstructor (
+   //
+   EfiBootManagerConnectAll ();
+ 
++  //
++  // Build the device list once here as well: every form set of the firmware
++  // is in the HII database by now, and the FORM_OPEN callback of the browser
++  // is not involved.
++  //
++  CreateDeviceManagerForm (DEVICE_MANAGER_FORM_ID);
++
+   return EFI_SUCCESS;
+ }
+ 
