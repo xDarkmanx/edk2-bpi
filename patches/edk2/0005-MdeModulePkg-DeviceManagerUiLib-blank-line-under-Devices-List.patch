@@ -1,0 +1,20 @@
+MdeModulePkg/DeviceManagerUiLib: a blank line under "Devices List"
+
+The entries of the device list are inserted right below the "Devices List"
+subtitle, so the first one sticks to it. An empty subtitle gives the list
+the same spacing it already has below.
+
+Signed-off-by: Semenets V. Pavel <p.semenets@gmail.com>
+
+diff --git a/MdeModulePkg/Library/DeviceManagerUiLib/DeviceManagerVfr.Vfr b/MdeModulePkg/Library/DeviceManagerUiLib/DeviceManagerVfr.Vfr
+index 911ea03..0187059 100644
+--- a/MdeModulePkg/Library/DeviceManagerUiLib/DeviceManagerVfr.Vfr
++++ b/MdeModulePkg/Library/DeviceManagerUiLib/DeviceManagerVfr.Vfr
+@@ -27,6 +27,7 @@ formset
+   form formid = DEVICE_MANAGER_FORM_ID,
+     title  = STRING_TOKEN(STR_EDKII_MENU_TITLE);
+     subtitle text = STRING_TOKEN(STR_DEVICES_LIST);
++    subtitle text = STRING_TOKEN(STR_EMPTY_STRING);
+ 
+     //
+     // Add this invisable text in order to indicate enter Device Manager form.

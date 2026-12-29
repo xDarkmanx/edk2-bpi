@@ -145,6 +145,7 @@ disposable: `make fetch-all` downloads them again.
 | `edk2/0002-XhciDxe-MaxESITPayload` | `MaxESITPayload` of interrupt endpoints taken from the descriptor (needed for hubs on MT7988) |
 | `edk2/0003-UsbBusDxe-power-on-SS-hub-ports` | port power of SuperSpeed hubs at enumeration (without it devices behind the VL822 are not seen) |
 | `edk2/0004-XhciDxe-schedule-interrupt-EP-MediaTek` | interrupt endpoint scheduling for the MediaTek xHCI (parameters in the DW5/DW6 context fields, as in Linux `xhci-mtk-sch.c`) — without it interrupt devices (hubs, keyboards) do not work |
+| `edk2/0005-DeviceManagerUiLib-blank-line` | an empty line between the "Devices List" heading and the entries of the Device Manager |
 
 How to add or update a patch — [docs/development.md](docs/development.md).
 

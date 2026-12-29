@@ -141,6 +141,7 @@ output/           (создаётся при сборке) BL2, FIP, BL33, об�
 | `edk2/0002-XhciDxe-MaxESITPayload` | `MaxESITPayload` interrupt-эндпоинтов берётся из дескриптора (нужно для хабов MT7988) |
 | `edk2/0003-UsbBusDxe-power-on-SS-hub-ports` | питание портов SuperSpeed-хаба при перечислении (без него устройства за VL822 не видны) |
 | `edk2/0004-XhciDxe-schedule-interrupt-EP-MediaTek` | планировщик interrupt-эндпоинтов для xHCI MediaTek (параметры из DW5/DW6 контекста, как в `xhci-mtk-sch.c` Linux) — без него interrupt-устройства (хабы, клавиатура) не работают |
+| `edk2/0005-DeviceManagerUiLib-blank-line` | пустая строка между заголовком «Devices List» и пунктами Device Manager |
 
 Как добавить или обновить патч — [docs/development_ru.md](docs/development_ru.md).
 

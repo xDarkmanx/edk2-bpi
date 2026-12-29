@@ -52,8 +52,8 @@ Two states are told apart below:
 
 - The ID EEPROM (ONIE TlvInfo, a 24C02 behind the PCA9545 on I2C2): read when the board driver is
   dispatched, the `BpiR4BoardId` protocol with the TLV table and `SetIdentity` — **verified 2026-12-16**.
-- The form "ID EEPROM" on the Front Page: the fields and the base MAC are edited, written on save —
-  **verified 2026-12-16**.
+- The form "ID EEPROM": the fields and the base MAC are edited, written on save — **verified
+  2026-12-16**. It sits in the Device Manager since 2026-12-29 (before: on the Front Page).
 - SMBIOS from the EEPROM and the RAM (types 0, 1, 2, 4, 16, 17, 19, 127), the banner of the Front Page
   with the board data (`edk2/0001`) — **verified**.
 

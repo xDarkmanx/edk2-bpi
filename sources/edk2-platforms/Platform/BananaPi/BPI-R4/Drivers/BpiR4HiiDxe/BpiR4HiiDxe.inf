@@ -44,7 +44,7 @@
 
 [Guids]
   gBpiR4BoardFormSetGuid                         ## PRODUCES ## GUID (formset, also the GUID of its buffer storage)
-  gEfiIfrFrontPageGuid                           ## CONSUMES ## GUID (category UiApp lists on the Front Page)
+  gEfiHiiPlatformSetupFormsetGuid                ## CONSUMES ## GUID (formset category: listed in the Device Manager)
 
 [Protocols]
   gEfiHiiDatabaseProtocolGuid                    ## CONSUMES

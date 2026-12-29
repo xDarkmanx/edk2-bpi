@@ -26,6 +26,8 @@ ID EEPROM data.
 `Esc`/`F2` → the menu:
 
 - **Continue** — continue booting; **Boot Manager** — the list of boot options;
+- **Device Manager** → **Board Options** — how the board is populated: the storage device, the second
+  network port, the Wi-Fi module (see "Device tree and overlays" below);
 - **Device Manager** → **ID EEPROM** — the board data in the ID EEPROM (ONIE TlvInfo):
   Product Name, Part Number, Serial Number, Manufacturer, Vendor, Country Code,
   Base MAC, number of MAC addresses. The editable fields are written to the EEPROM when the

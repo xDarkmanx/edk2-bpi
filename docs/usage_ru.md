@@ -26,6 +26,8 @@ ID EEPROM.
 `Esc`/`F2` → меню:
 
 - **Continue** — продолжить загрузку; **Boot Manager** — список вариантов загрузки;
+- **Device Manager** → **Board Options** — комплектация платы: накопитель, второй сетевой порт,
+  модуль Wi-Fi (см. «Устройство-дерево и оверлеи» ниже);
 - **Device Manager** → **ID EEPROM** — данные платы в ID EEPROM (ONIE TlvInfo):
   Product Name, Part Number, Serial Number, Manufacturer, Vendor, Country Code,
   Base MAC, количество MAC-адресов. Изменяемые поля записываются в EEPROM при сохранении

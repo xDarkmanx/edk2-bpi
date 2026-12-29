@@ -26,13 +26,12 @@ formset
   title     = STRING_TOKEN(STR_BPI_R4_FORM_SET_TITLE),
   help      = STRING_TOKEN(STR_BPI_R4_FORM_SET_HELP),
   //
-  // UiApp puts on its Front Page every formset of the category
-  // gEfiIfrFrontPageGuid (UiListThirdPartyDrivers in FrontPageCustomizedUi.c):
-  // the item is titled with the formset title, selected it opens this form.
-  // The GUID name resolves because the INF lists it in [Guids]: the build
-  // turns those into macros of <BASE_NAME>StrDefs.h.
+  // The category gEfiHiiPlatformSetupFormsetGuid puts the formset in the
+  // Device Manager, which lists formsets of this category only, next to
+  // "Board Options". The GUID name resolves because the INF lists it in
+  // [Guids]: the build turns those into macros of <BASE_NAME>StrDefs.h.
   //
-  classguid = gEfiIfrFrontPageGuid,
+  classguid = gEfiHiiPlatformSetupFormsetGuid,
   class     = NON_DEVICE,             // VfrCompile keyword (EFI_NON_DEVICE_CLASS is not accepted)
   subclass  = 0,
 
