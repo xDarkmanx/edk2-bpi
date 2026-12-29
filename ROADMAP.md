@@ -27,7 +27,7 @@ Two states are told apart below:
 - The SD image: a GPT with `bl2`, `u-boot-env`, `factory` and `fip`; 24 MiB, the firmware only,
   no ESP (the OS partitions are created by the installer) — **verified**, every run boots from it.
 - Stale boot options are dropped at boot: an option whose `FvFile(...)` is not in the firmware any more
-  (for example "Install OS (HTTP)" left by the network firmware) is deleted from the variable store.
+  is deleted from the variable store.
 
 ### Storage
 
@@ -76,38 +76,23 @@ Two states are told apart below:
   the old one.
 - The GRUB of the Debian installer started from the SD card and from USB — **verified**.
 
-### Network
-
-- The network driver of the firmware (`Mt7988EthDxe`: gmac0 on the USXGMII path to the built-in switch,
-  the RJ45 "WAN" jack, an SNP device) with the IPv4 stack and the HTTP boot option — **removed
-  2026-12-27** (5356b66). It had brought the link up and passed the frames both ways (runs 8–10,
-  2026-12-22), but DHCP never completed, and the remote installation was dropped: the installer and the
-  OS bring their own driver up through the device tree.
-- Found on the way, kept for whoever returns to it: MDIO through the switch (`GSW PHY_IAC`) is not usable
-  on this board — the registers of the GPHYs are not written, the link state comes from the side-band
-  registers.
-
 ### Installer and infrastructure
 
 - `infra/`: the stack of the repository server (aptly, the gateway, Caddy) on plain Docker Compose,
-  `make infra-build|up|down|logs|ps|clean` (11f2013, 8cbee7d). Its HTTP Boot part (the files under
-  `/boot/`) is not used any more — see the decision below.
+  `make infra-build|up|down|logs|ps|clean` (11f2013, 8cbee7d).
 - The builder of the installer (`infra/installer`, 2026-12-22): cross-builds the arm64 kernel from the
   sources and makes a Debian netinst ISO with it — the kernel replaces `install.a64/vmlinuz`, its
   modules are appended to the initrd of debian-installer, the first GRUB entry installs over the serial
   console, `check-initrd.py` checks the initrd before it is packed (888334d, ac4d0e8, d62026d,
   1756f4c). The kernel is built as a `.deb` for the repository too.
 - The ISO boots on the board up to the menu of debian-installer — **verified** (with the kernel 7.3.8
-  of the mainline tree). Its driver has no USXGMII PCS for the XGMAC of the MT7988: the SFP+ MAC fails
-  and takes the whole controller down, the RJ45 ports included.
+  of the mainline tree).
 - The decision of 2026-12-24 (8571eba): the board has one device tree, owned by the firmware and handed
-  to everything it starts — the installer and the installed system see the same board. The overlay that
-  hid the SFP+ MACs from the installer was reverted. The kernel of the installer is built from the tree
-  of the board with its own `mt7988_eth` driver — **in progress**: the builder is being switched to the
-  kernel tree of the board (6.12.92-netrix).
+  to everything it starts — the installer and the installed system see the same board. The kernel of
+  the installer is built from the tree of the board — **in progress**: the builder is being switched
+  to the kernel tree of the board (6.12.92-netrix).
 - The decision of 2026-12-27: the system is installed locally. The installer ISO is booted from the USB
-  card reader or the SD card, the remote (HTTP Boot) installation is dropped, the network driver left
-  the firmware (5356b66).
+  card reader or the SD card, the remote installation is dropped (5356b66).
 
 ### Build and repository
 
@@ -133,13 +118,13 @@ Two states are told apart below:
 - eMMC is not supported: MSDC0 is shared with the SD slot, a pin switch and the eMMC initialisation
   (CMD1, 8 bit) are needed. The eMMC choice of "Board Options" describes the storage to the OS only.
 - The interface is text over UART; the board has no HDMI output.
-- No network in UEFI: the driver was removed (see above); the firmware boots from the SD card and USB only.
+- The firmware boots from the SD card and USB only.
 
 ## Next
 
 1. The installer on the board: the kernel of the board in the ISO (in progress), the ISO booted from the
-   USB card reader or the SD card, the network of the installer on its own driver, the menu on ttyS0; the
-   installer leaves `bl2`, `fip` and `uefi-nv` alone.
+   USB card reader or the SD card, the menu on ttyS0; the installer leaves `bl2`, `fip` and `uefi-nv`
+   alone.
 2. The fixups of U-Boot in the published DTB: the MAC addresses from the ID EEPROM in the `gmac0..2`
    nodes (the kernel gets random ones under the firmware) and the ramoops node at 0x42ff0000.
 3. Powering off through the PMIC RT5190A instead of the panic of BL31.
