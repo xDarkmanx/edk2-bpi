@@ -38,7 +38,6 @@
   gBpiR4DtOverlaySfp2Guid
   gBpiR4DtOverlay2g5Guid
   gBpiR4DtOverlayWifiGuid
-  gEfiIfrFrontPageGuid                           ## CONSUMES ## GUID (category UiApp lists on the Front Page)
 
 [Protocols]
   gEfiHiiDatabaseProtocolGuid                    ## CONSUMES

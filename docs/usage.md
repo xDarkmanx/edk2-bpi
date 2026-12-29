@@ -74,7 +74,7 @@ The DTB the OS gets is assembled by the firmware from
   (`make dts-sync` copies them unchanged; v7.3.8 at the moment);
 - the board DTS of the firmware on top of them (`bpi-r4.dts`): what every BPI-R4 has and the
   SPI NAND layout of the firmware image;
-- the overlays selected in Setup → Front Page → **Board Options**, merged at ReadyToBoot:
+- the overlays selected in Setup → Device Manager → **Board Options**, merged at ReadyToBoot:
 
 | Option | Overlays |
 |---|---|

@@ -64,7 +64,7 @@ Two states are told apart below:
   installer started (4 CPUs, EFI runtime, SMBIOS).
 - Since 2026-12-29 the DTB is built from the dtsi files of the vanilla kernel (v7.3.8,
   `configs/dts-source.conf`, `make dts-sync`) and the board DTS of the firmware; how the board is
-  populated is chosen in Setup → Front Page → "Board Options" (`BpiR4BoardOptionsDxe`) and merged
+  populated is chosen in Setup → Device Manager → "Board Options" (`BpiR4BoardOptionsDxe`) and merged
   at ReadyToBoot as overlays from the firmware volume: the SD card or eMMC on MSDC0, the second
   port as the SFP+ cage or 2.5GbE, the Wi-Fi module BPI-R4-NIC-BE14 — **written**, not yet tried on
   the board.
