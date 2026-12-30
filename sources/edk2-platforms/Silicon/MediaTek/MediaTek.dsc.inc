@@ -497,6 +497,12 @@
   }
 
   #
+  # The nandupdate shell command: the firmware from the SD card into the SPI
+  # NAND, through the flash protocol of SnfiNandDxe
+  #
+  Silicon/MediaTek/MT7988/Drivers/NandUpdateDxe/NandUpdateDxe.inf
+
+  #
   # Multiple Console IO support
   #
   MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf

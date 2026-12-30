@@ -1,0 +1,36 @@
+/** @file
+  Help text of the nandupdate shell command.
+
+  Copyright (c) 2026, Netrix Team
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+#langdef   en-US "english"
+
+#string STR_GET_HELP_NANDUPDATE         #language en-US ""
+".TH nandupdate 0 "Install the firmware into the SPI NAND."\r\n"
+".SH NAME\r\n"
+"Install the firmware into the SPI NAND.\r\n"
+".SH SYNOPSIS\r\n"
+" \r\n"
+"nandupdate [-d <n>] [-t] [-y] [-e] [-b <bl2>] [-f <fip>]\r\n"
+".SH OPTIONS\r\n"
+" \r\n"
+"  -d <n>     - Use disk n of the list.\r\n"
+"  -t         - Check only: show what would be written, write nothing.\r\n"
+"  -y         - Do not ask for the confirmation.\r\n"
+"  -e         - Erase the first block of the SPI NAND: the BootROM then boots\r\n"
+"               from the SD card again.\r\n"
+"  -b <bl2>   - Take the BL2 for the SPI NAND from a file.\r\n"
+"  -f <fip>   - Take the FIP from a file.\r\n"
+".SH DESCRIPTION\r\n"
+" \r\n"
+"Writes the firmware into the SPI NAND: the FIP at 0x580000 first, then the BL2\r\n"
+"the BootROM reads from the first blocks. The UEFI variables are not touched.\r\n"
+"Without -b and -f both images come from the partitions bl2-snand and fip of a\r\n"
+"disk, usually the SD card this firmware was booted from or the same card in the\r\n"
+"USB reader. Once the NAND holds a valid BL2, the board boots from the NAND at\r\n"
+"the DIP position 1/1 and falls back to the SD card only while the NAND has no\r\n"
+"valid BL2.\r\n"

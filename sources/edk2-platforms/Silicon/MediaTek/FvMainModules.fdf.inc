@@ -118,6 +118,12 @@
   INF MdeModulePkg/Application/UiApp/UiApp.inf
 
   #
+  # The nandupdate command of the shell: the firmware from the SD card into
+  # the SPI NAND, through the flash protocol of SnfiNandDxe
+  #
+  INF Silicon/MediaTek/MT7988/Drivers/NandUpdateDxe/NandUpdateDxe.inf
+
+  #
   # UEFI applications
   #
   INF ShellPkg/Application/Shell/Shell.inf

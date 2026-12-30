@@ -1,0 +1,53 @@
+## @file
+# The nandupdate shell command: the firmware from the SD card into the SPI NAND.
+#
+# Copyright (c) 2026, Netrix Team
+#
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010006
+  BASE_NAME                      = NandUpdateDxe
+  FILE_GUID                      = 6BD9A585-8058-4E02-B676-9A91B5145256
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = NandUpdateCommandEntryPoint
+  UNLOAD_IMAGE                   = NandUpdateCommandUnload
+  UEFI_HII_RESOURCE_SECTION      = TRUE
+
+[Sources]
+  NandUpdate.uni
+  NandUpdate.h
+  NandUpdate.c
+  NandUpdateDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  ShellPkg/ShellPkg.dec
+  Silicon/MediaTek/MT7988/MT7988.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  HiiLib
+  MemoryAllocationLib
+  PrintLib
+  ShellLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiHiiServicesLib
+  UefiLib
+
+[Protocols]
+  gEfiBlockIoProtocolGuid
+  gEfiHiiDatabaseProtocolGuid
+  gEfiHiiPackageListProtocolGuid
+  gEfiShellDynamicCommandProtocolGuid
+  gMt7988SnfiFlashProtocolGuid
+
+[Depex]
+  gEfiHiiDatabaseProtocolGuid
