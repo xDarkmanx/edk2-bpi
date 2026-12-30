@@ -40,6 +40,7 @@
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/FirmwareVolumeBlock.h>
+#include <Protocol/Mt7988SnfiFlash.h>
 
 //
 // Not in MdePkg/Include/Guid/VariableFormat.h, which is the one picked up
@@ -1136,6 +1137,188 @@ SnfiNandResetSystem (
   mSavedResetSystem (ResetType, ResetStatus, DataSize, ResetData);
 }
 
+STATIC
+EFI_STATUS
+EFIAPI
+SnfiFlashGetInfo (
+  IN   MT7988_SNFI_FLASH_PROTOCOL  *This,
+  OUT  MT7988_SNFI_FLASH_INFO      *Info
+  )
+{
+  if ((mSnf == NULL) || (Info == NULL)) {
+    return EFI_UNSUPPORTED;
+  }
+
+  Info->PageSize   = mInfo.pagesize;
+  Info->OobSize    = mInfo.sparesize;
+  Info->BlockSize  = mInfo.blocksize;
+  Info->ChipSize   = mInfo.chipsize;
+  Info->BlockCount = (UINT32)(mInfo.chipsize / mInfo.blocksize);
+  AsciiStrCpyS (Info->Model, sizeof (Info->Model), mInfo.model);
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+SnfiFlashReadPage (
+  IN   MT7988_SNFI_FLASH_PROTOCOL  *This,
+  IN   UINT64                      Offset,
+  OUT  VOID                        *Data,
+  OUT  VOID                        *Oob,
+  IN   BOOLEAN                     Raw
+  )
+{
+  EFI_STATUS  Status;
+  EFI_TPL     OldTpl;
+  INTN        Ret;
+
+  if ((mSnf == NULL) || EfiAtRuntime ()) {
+    return EFI_UNSUPPORTED;
+  }
+
+  if ((Data == NULL) || ((Offset % mInfo.pagesize) != 0)) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  OldTpl = gBS->RaiseTPL (TPL_NOTIFY);
+  Ret    = mtk_snand_read_page (mSnf, Offset, Data, Oob, Raw);
+  gBS->RestoreTPL (OldTpl);
+
+  Status = (Ret < 0) ? EFI_DEVICE_ERROR : EFI_SUCCESS;
+  return Status;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+SnfiFlashWritePage (
+  IN   MT7988_SNFI_FLASH_PROTOCOL  *This,
+  IN   UINT64                      Offset,
+  IN   CONST VOID                  *Data,
+  IN   CONST VOID                  *Oob,
+  IN   BOOLEAN                     Raw
+  )
+{
+  EFI_STATUS  Status;
+  EFI_TPL     OldTpl;
+  INTN        Ret;
+
+  if ((mSnf == NULL) || EfiAtRuntime ()) {
+    return EFI_UNSUPPORTED;
+  }
+
+  if ((Data == NULL) || ((Offset % mInfo.pagesize) != 0)) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  OldTpl = gBS->RaiseTPL (TPL_NOTIFY);
+  Ret    = mtk_snand_write_page (mSnf, Offset, Data, Oob, Raw);
+  gBS->RestoreTPL (OldTpl);
+
+  Status = (Ret < 0) ? EFI_DEVICE_ERROR : EFI_SUCCESS;
+  return Status;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+SnfiFlashEraseBlock (
+  IN   MT7988_SNFI_FLASH_PROTOCOL  *This,
+  IN   UINT64                      Offset
+  )
+{
+  EFI_STATUS  Status;
+  EFI_TPL     OldTpl;
+  INTN        Ret;
+
+  if ((mSnf == NULL) || EfiAtRuntime ()) {
+    return EFI_UNSUPPORTED;
+  }
+
+  if ((Offset % mInfo.blocksize) != 0) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  OldTpl = gBS->RaiseTPL (TPL_NOTIFY);
+  Ret    = mtk_snand_erase_block (mSnf, Offset);
+  gBS->RestoreTPL (OldTpl);
+
+  Status = (Ret < 0) ? EFI_DEVICE_ERROR : EFI_SUCCESS;
+  return Status;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+SnfiFlashIsBlockBad (
+  IN   MT7988_SNFI_FLASH_PROTOCOL  *This,
+  IN   UINT64                      Offset,
+  OUT  BOOLEAN                     *Bad
+  )
+{
+  EFI_STATUS  Status;
+  EFI_TPL     OldTpl;
+  INTN        Ret;
+
+  if ((mSnf == NULL) || EfiAtRuntime ()) {
+    return EFI_UNSUPPORTED;
+  }
+
+  if ((Bad == NULL) || ((Offset % mInfo.blocksize) != 0)) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  OldTpl = gBS->RaiseTPL (TPL_NOTIFY);
+  Ret    = mtk_snand_block_isbad (mSnf, Offset);
+  gBS->RestoreTPL (OldTpl);
+
+  if (Ret < 0) {
+    return EFI_DEVICE_ERROR;
+  }
+
+  *Bad   = (Ret > 0);
+  Status = EFI_SUCCESS;
+  return Status;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+SnfiFlashMarkBlockBad (
+  IN   MT7988_SNFI_FLASH_PROTOCOL  *This,
+  IN   UINT64                      Offset
+  )
+{
+  EFI_STATUS  Status;
+  EFI_TPL     OldTpl;
+  INTN        Ret;
+
+  if ((mSnf == NULL) || EfiAtRuntime ()) {
+    return EFI_UNSUPPORTED;
+  }
+
+  if ((Offset % mInfo.blocksize) != 0) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  OldTpl = gBS->RaiseTPL (TPL_NOTIFY);
+  Ret    = mtk_snand_block_markbad (mSnf, Offset);
+  gBS->RestoreTPL (OldTpl);
+
+  Status = (Ret < 0) ? EFI_DEVICE_ERROR : EFI_SUCCESS;
+  return Status;
+}
+
+STATIC MT7988_SNFI_FLASH_PROTOCOL  mSnfiFlash = {
+  SnfiFlashGetInfo,
+  SnfiFlashReadPage,
+  SnfiFlashWritePage,
+  SnfiFlashEraseBlock,
+  SnfiFlashIsBlockBad,
+  SnfiFlashMarkBlockBad,
+};
+
 EFI_STATUS
 EFIAPI
 SnfiNandDxeEntryPoint (
@@ -1233,6 +1416,16 @@ SnfiNandDxeEntryPoint (
                   NULL
                   );
   ASSERT_EFI_ERROR (Status);
+
+  if (mSnf != NULL) {
+    Status = gBS->InstallMultipleProtocolInterfaces (
+                    &Handle,
+                    &gMt7988SnfiFlashProtocolGuid,
+                    &mSnfiFlash,
+                    NULL
+                    );
+    ASSERT_EFI_ERROR (Status);
+  }
 
   mSavedResetSystem  = gRT->ResetSystem;
   gRT->ResetSystem   = SnfiNandResetSystem;

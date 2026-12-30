@@ -48,6 +48,7 @@
 [Protocols]
   gEfiDevicePathProtocolGuid
   gEfiFirmwareVolumeBlock2ProtocolGuid
+  gMt7988SnfiFlashProtocolGuid
 
 [FixedPcd]
   gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableSize

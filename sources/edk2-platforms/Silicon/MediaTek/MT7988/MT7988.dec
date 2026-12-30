@@ -26,6 +26,8 @@
   ## The overlays the platform wants applied to the DTB FdtPlatformDxe publishes
   ## (Include/Protocol/Mt7988FdtOverlayList.h).
   gMt7988FdtOverlayListProtocolGuid = { 0xaf78eaf8, 0xeedb, 0x45c9, { 0xae, 0xaf, 0x92, 0x70, 0x44, 0xdc, 0x9e, 0x39 } }
+  ## The SPI NAND behind the SNFI controller, page by page (Include/Protocol/Mt7988SnfiFlash.h).
+  gMt7988SnfiFlashProtocolGuid = { 0xe83bc515, 0x0ca7, 0x49a2, { 0xa8, 0xad, 0x6e, 0x8f, 0x19, 0xdc, 0x28, 0xec } }
 
 [PcdsFixedAtBuild]
   #
