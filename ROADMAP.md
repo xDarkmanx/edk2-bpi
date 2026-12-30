@@ -53,8 +53,9 @@ Two states are told apart below:
   partition); `nandupdate` validates the images, writes the FIP at 0x580000 skipping bad blocks the way
   BL2 does, then BL2 into the first blocks, and reads every page back. `SnfiNandDxe` hands the flash
   out through `gMt7988SnfiFlashProtocolGuid` — **verified 2026-12-30**: after `nandupdate` from the SD
-  card the board boots from the NAND at DIP 1/1 with the card removed, cold boot. Not tried yet: the
-  update from the firmware running from the NAND (through the USB reader) and the SD slot under it.
+  card the board boots from the NAND at DIP 1/1 with the card removed, cold boot; `nandupdate -e`
+  brings the board back to the SD card at the same position. Not tried yet: the update from the
+  firmware running from the NAND (through the USB reader) and the SD slot under it.
 - The variable store from the OS runtime: the registers of the controller are declared in the GCD as
   runtime memory, the pointers are converted (e51fc9a, 2026-12-22) — **written** after the installer
   kernel took a paging request in an EFI runtime service at the first erase.

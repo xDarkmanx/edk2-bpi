@@ -128,7 +128,8 @@ configuration tables), `dh -p SimpleFileSystem`, `map -r`.
   `dmpstore -guid 2F8C4E6A-7B1D-4C93-A5E2-8D0B3F6C1A97 Test` снова показывает значение (в логе —
   `SnfiNand: image written to copy ...` и `SnfiNand: image loaded from copy ...`);
 - SPI NAND: `nandupdate` с SD-карты, `reset` — плата грузится с NAND в положении DIP 1/1 без карты
-  (проверено 30.12.2026, холодный старт);
+  (проверено 30.12.2026, холодный старт); `nandupdate -e`, `reset` — обратно на SD-карту в том же
+  положении (проверено в тот же день);
 - сброс/выключение: `reset`, `reset -s`, `reboot` из ОС.
 
 ## Ограничения текущей версии

@@ -126,7 +126,8 @@ anew with the image.
 ## 6. Put the firmware into the SPI NAND
 
 With the firmware in the SPI NAND the board boots without the SD card: the BootROM reads BL2
-from the NAND — verified on the board 2026-12-30 (cold boot, DIP 1/1, no card). The DIP switches
+from the NAND — verified on the board 2026-12-30 (cold boot, DIP 1/1, no card); `nandupdate -e`
+brings the board back to the SD card at the same position (verified the same day). The DIP switches
 stay **1/1** (`SD` on the silkscreen): the BootROM tries the NAND first and falls back to the SD card
 only while the NAND holds no valid BL2. The position 0/1 (`NAND`) reads the NAND differently and wants
 a BL2 of another format: the one `nandupdate` writes boots at 1/1 only.

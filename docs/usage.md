@@ -129,7 +129,8 @@ configuration tables), `dh -p SimpleFileSystem`, `map -r`.
   `dmpstore -guid 2F8C4E6A-7B1D-4C93-A5E2-8D0B3F6C1A97 Test` shows the value again (the log has
   `SnfiNand: image written to copy ...` and `SnfiNand: image loaded from copy ...`);
 - SPI NAND: `nandupdate` from the SD card, `reset` — the board boots from the NAND at DIP 1/1 without
-  the card (verified 2026-12-30, cold boot);
+  the card (verified 2026-12-30, cold boot); `nandupdate -e`, `reset` — back to the SD card at the
+  same position (verified the same day);
 - reset/shutdown: `reset`, `reset -s`, `reboot` from the OS.
 
 ## Limitations of the current version
