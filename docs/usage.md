@@ -111,6 +111,7 @@ configuration tables), `dh -p SimpleFileSystem`, `map -r`.
 | `FS0:` | switch to a partition; `ls`, `cd`, `type file` — the usual file operations |
 | `dh -p UsbIo` | list the USB devices (modem, card reader, hub) |
 | `devtree` | show the DTB from the configuration table |
+| `nandupdate [-t] [-y]` | write the firmware into the SPI NAND from the SD card (partitions `bl2-snand`, `fip`): the FIP first, then BL2; the board boots from the NAND afterwards. `-t` checks only; `nandupdate -e` erases the first block of the NAND so the BootROM boots from the SD card again |
 | `dmem <address> [size]` | memory dump; `mm <address> <value> -w 4` — write (careful!) |
 | `reset` / `reset -s` | reboot / shutdown through PSCI (a check of ResetSystem) |
 | `exit` | back to the menu |
@@ -133,8 +134,8 @@ configuration tables), `dh -p SimpleFileSystem`, `map -r`.
 
 - eMMC does not work: the MSDC0 bus on the board is switched by pins between the SD slot and eMMC,
   the SD slot is selected by default;
-- no network (PXE/HTTP Boot); the firmware itself is loaded from the SD card
-  (booting from the SPI NAND is not done yet, only the UEFI variables are stored there);
+- no network (PXE/HTTP Boot); the firmware is loaded from the SD card until `nandupdate` has put it into
+  the SPI NAND (written 2026-12-30, not verified on the board yet);
 - the UEFI variables live in the SPI NAND at 0x980000-0xB00000. The device tree published by the firmware
   declares the areas of the firmware (`fip`, `uefi-nv`) and starts the `ubi` partition of the OS at
   0xB00000, so an OS installed through this firmware leaves them alone. The vendor image thinks otherwise:

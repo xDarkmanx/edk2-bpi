@@ -43,11 +43,14 @@ BootROM → BL2 (TF-A: инициализация DRAM, читает FIP с SD)
   SFP+ или 2.5GbE, модуль Wi-Fi BPI-R4-NIC-BE14) выбирается в Setup — Device Manager → «Board Options» —
   и подмешивается оверлеями; форма видна в Device Manager (**проверено 29.12.2026**), ванильное ядро
   с этим DTB ещё не запускалось;
-- доступ к хранилищу переменных прошивки из ОС в runtime.
+- доступ к хранилищу переменных прошивки из ОС в runtime;
+- загрузка с SPI NAND (30.12.2026): образ SD несёт и BL2 для NAND, команда `nandupdate` в UEFI Shell
+  записывает его и FIP с карты в NAND — с этого момента плата грузится с NAND, DIP-переключатели остаются
+  в положении 1/1 (SD-карта — запасной вариант, пока в NAND нет валидного BL2). Написано и статически
+  проверено, на плате ещё не запускалось.
 
 Пока нет:
 
-- загрузки с SPI NAND (там пока живут только переменные UEFI; прошивка грузится с SD);
 - выключения (`reset -s`): BL31 отвечает «unsupported» и паникует — настоящее выключение идёт через PMIC;
 - eMMC: вариант в «Board Options» описывает накопитель для ОС, сама прошивка с eMMC не грузится;
 - сохранности переменных при запуске заводского образа: его раздел UBI накрывает весь SPI NAND после 2 МиБ, и
@@ -96,14 +99,15 @@ make uefi-image        # EDK2 → BL2 + FIP → образ SD (плата 8 GiB;
 
 | Файл | Что это |
 |---|---|
-| `output/images/bpi-r4-sdmmc-<ram>-uefi-<дата>.img` | готовый образ прошивки, 24 МиБ (GPT + BL2 + FIP) |
+| `output/images/bpi-r4-sdmmc-<ram>-uefi-<дата>.img` | готовый образ прошивки, 25 МиБ (GPT + BL2 + FIP + BL2 для SPI NAND) |
 | `output/atf/bl2-sdmmc-<ram>-uefi.img` | BL2 — в раздел `bl2` |
+| `output/atf/bl2-snand-<ram>-uefi.img` | BL2 для SPI NAND — в раздел `bl2-snand`, оттуда в NAND командой `nandupdate` |
 | `output/atf/fip-sdmmc-<ram>-uefi.bin` | FIP: BL31 + BL33 (EDK2) — в раздел `fip` |
 | `output/edk2/BL33_AP_UEFI.Fv` | EDK2 как BL33 (то, что кладётся в FIP) |
 | `output/edk2/build-DEBUG.log` | полный лог сборки EDK2 |
 
 `<ram>` — `8g` или `4g`, объём DDR4, под который собран образ. Параметры: `RAM=4g|8g` (по умолчанию 8g, см. ниже), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — подробный лог
-в UART), `IMAGE_MB=24`, `COMPRESS=1` (сжать BL31/BL33 внутри FIP либо готовый образ для
+в UART), `IMAGE_MB=25`, `COMPRESS=1` (сжать BL31/BL33 внутри FIP либо готовый образ для
 `create-sd-image`). Сборка без образа SD: `make edk2-build` и `make atf-build`.
 
 ### Плата с 4 GiB и плата с 8 GiB
@@ -136,10 +140,17 @@ BPI-R4 выпускается с 4 GiB и с 8 GiB DDR4. Для прошивки
 | 2 | `u-boot-env` | 8192 … 9215 | зарезервировано (не используется) |
 | 3 | `factory` | 9216 … 13311 | зарезервировано (не используется) |
 | 4 | `fip` | 13312 … 46079 | FIP, 16 МиБ (стоковый BL2 режет BL33 до 2 МиБ — снято патчем) |
-|  | свободно | с 47104 | под ОС: установщик создаёт здесь ESP (`EFI/BOOT/BOOTAA64.EFI`, `dtb/`) и системные разделы |
+| 5 | `bl2-snand` | 47104 … 49151 | BL2 для SPI NAND: `nandupdate` переносит его в NAND, с этого момента плата грузится оттуда |
+|  | свободно | с 49152 | под ОС: установщик создаёт здесь ESP (`EFI/BOOT/BOOTAA64.EFI`, `dtb/`) и системные разделы |
 
-Образ занимает 24 МиБ. На карте большего размера резервная GPT остаётся на отметке 24 МиБ;
+Образ занимает 25 МиБ. На карте большего размера резервная GPT остаётся на отметке 25 МиБ;
 `sudo sgdisk -e /dev/sdX` переносит её на реальный конец карты (Debian-установщик делает это сам).
+
+Этот же образ — установщик прошивки в SPI NAND: загрузитесь с карты, `F1` — UEFI Shell, `nandupdate` —
+команда записывает в NAND FIP и BL2 из раздела `bl2-snand` (сначала FIP, каждая страница читается назад,
+переменные UEFI не трогаются), и со следующего сброса плата грузится с NAND — в положении DIP 1/1.
+SD-карта остаётся запасным вариантом: BootROM уходит на неё, пока в NAND нет валидного BL2
+(`nandupdate -e` делает именно это). Подробности — `docs/installation_ru.md`.
 
 ## Структура проекта
 
@@ -153,7 +164,7 @@ tools/            preflight.py — статическая проверка пл�
                   sync-dts.py — исходники устройства-дерева из ядра в платформу (make dts-sync)
 sources/
   edk2-platforms/  наша платформа EDK2 (в git):
-    Silicon/MediaTek/MT7988/    драйверы (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe), библиотеки SoC
+    Silicon/MediaTek/MT7988/    драйверы (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe, SnfiNandDxe, NandUpdateDxe), библиотеки SoC
     Silicon/MediaTek/           общие библиотеки (PlatformBootManagerLib, PlatformHookLib), FDF-правила
     Platform/BananaPi/BPI-R4/   DSC/FDF платы, формы платы (ID EEPROM, Board Options),
                                 DeviceTree/ (dtsi ванильного ядра, DTS платы, оверлеи)

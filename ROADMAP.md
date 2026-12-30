@@ -3,7 +3,7 @@
 English | [Русская версия](ROADMAP_ru.md)
 
 What is done in edk2-bpi, what the board shows today, and what comes next. State of
-2026-12-29, the code at a96bb1f. The day-to-day instructions live in the documents named
+2026-12-30, the code at ded7b86. The day-to-day instructions live in the documents named
 at the bottom; this file follows the milestones only and is updated together with its
 Russian twin.
 
@@ -29,8 +29,9 @@ Two states are told apart below:
   BL31), reset through PSCI — the first start on the board 2026-12-13.
 - The TF-A patch `atf/1001`: the stock BL2 limits BL33 to 2 MiB — raised to 16 MiB, the FIP
   decompression buffer to 8 MiB. A FIP with EDK2 boots with this BL2 only.
-- The SD image: a GPT with `bl2`, `u-boot-env`, `factory` and `fip`; 24 MiB, the firmware only,
-  no ESP (the OS partitions are created by the installer) — **verified**, every run boots from it.
+- The SD image: a GPT with `bl2`, `u-boot-env`, `factory` and `fip`; the firmware only, no ESP
+  (the OS partitions are created by the installer) — **verified**, every run boots from it. Since
+  2026-12-30: 25 MiB with a fifth partition `bl2-snand`, the BL2 for the SPI NAND.
 - Stale boot options are dropped at boot: an option whose `FvFile(...)` is not in the firmware any more
   is deleted from the variable store.
 
@@ -47,6 +48,11 @@ Two states are told apart below:
 - SPI NAND (W25N01GV, `Mt7988SnfiLib` and `SnfiNandDxe`): UEFI variables in two alternating copies,
   written with a read-back — **verified 2026-12-18** (ea6194e): a variable survives a reboot and a
   power cycle.
+- Booting from the SPI NAND through `nandupdate`, a command of the shell (2026-12-30): the SD image
+  carries the BL2 built for the NAND (`BOOT_DEVICE=snand`, its FIP window widened to the whole `fip`
+  partition); `nandupdate` validates the images, writes the FIP at 0x580000 skipping bad blocks the way
+  BL2 does, then BL2 into the first blocks, and reads every page back. `SnfiNandDxe` hands the flash
+  out through `gMt7988SnfiFlashProtocolGuid`. **Written**, not run on the board yet.
 - The variable store from the OS runtime: the registers of the controller are declared in the GCD as
   runtime memory, the pointers are converted (e51fc9a, 2026-12-22) — **written** after the installer
   kernel took a paging request in an EFI runtime service at the first erase.
@@ -126,7 +132,9 @@ Two states are told apart below:
 
 - Powering off (`reset -s`, `shutdown` from the OS) hangs the board: BL31 answers "Power-down
   unsupported" and panics. A real power-off goes through the PMIC RT5190A (I2C0, `0x64`) — not written.
-- The firmware boots from the SD card only; the SPI NAND holds the UEFI variables, not the firmware.
+- Booting from the SPI NAND is written (`nandupdate`) but not confirmed on the board; until then the
+  firmware is loaded from the SD card. No DIP position skips the NAND: once it holds a valid BL2, the SD
+  card is the fallback only while that BL2 is invalid (`nandupdate -e`).
 - A vendor image with its own device tree lays UBI over the whole NAND after 2 MiB: once it has run, the
   variable store is gone.
 - eMMC is not supported: MSDC0 is shared with the SD slot, a pin switch and the eMMC initialisation
@@ -147,8 +155,9 @@ Two states are told apart below:
 5. Four CPUs in Linux with the TF-A pin of 2026 (PSCI `CPU_ON`) — not checked yet.
 6. An OS booted from the NVMe SSD, once the installer can put the ESP on it.
 7. The board with 4 GiB of DDR4: the image `RAM=4g` tried on it.
-8. Booting from the SPI NAND: BL2 in the blocks 0–7, the FIP at 0x580000, the variables at 0x980000,
-   installed with `nandupdate` from the SD image.
+8. `nandupdate` on the board: the BootROM reading BL2 from the NAND (the first blocks, written with the
+   ECC of the controller), the FIP at 0x580000, a power cycle, and `nandupdate -e` as the way back to the
+   SD card. Then the SD slot under the firmware from the NAND (BL2 no longer sets the MSDC pads up).
 9. eMMC in `MsdcDxe`.
 10. The OUI and the range of MAC addresses of the product boards in the ID EEPROM (the board carries the
     factory record for now).

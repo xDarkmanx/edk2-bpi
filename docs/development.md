@@ -16,7 +16,7 @@ sources/edk2-platforms       our platform (in the project's git; the only thing 
 patches/<comp>/series        the patch list, applied with patch -p1 from the tree root
 scripts/build-atf.sh         TF-A: make PLAT=mt7988 BOOT_DEVICE=sdmmc DRAM_USE_DDR4=1 ... → BL2 + FIP
 scripts/build-edk2.sh        EDK2: BaseTools + build -p Platform/BananaPi/BPI-R4/BPI_R4.dsc → BL33_AP_UEFI.Fv
-scripts/create-sd-image.sh   GPT image with bl2/fip (the OS partitions are made by the installer)
+scripts/create-sd-image.sh   GPT image with bl2/bl2-snand/fip (the OS partitions are made by the installer)
 ```
 
 The core tree is called `edk2-core`, not `edk2`: EDK2 matches paths against WORKSPACE by a plain
@@ -117,7 +117,7 @@ The layout repeats edk2-platforms: packages `Silicon/<vendor>/<SoC>` and `Platfo
 |---|---|
 | `Silicon/MediaTek/MT7988/MT7988.dec` | SoC PCDs: block addresses, clocks, `PcdDeviceTreeName` |
 | `Silicon/MediaTek/MT7988/Library/` | `PlatformLib` (PrePi: memory, UART, MMU), `MemoryInitPeiLib`, `ResetSystemLib` (PSCI), `Mt7988I2cLib`, `Mt7988GpioLib`, `TlvEepromLib` |
-| `Silicon/MediaTek/MT7988/Drivers/` | `MsdcDxe` (SD), `Mt7988UsbDxe` (xHCI), `FdtPlatformDxe` (DTB and overlays) |
+| `Silicon/MediaTek/MT7988/Drivers/` | `MsdcDxe` (SD), `Mt7988UsbDxe` (xHCI), `FdtPlatformDxe` (DTB and overlays), `SnfiNandDxe` (the UEFI variables in the SPI NAND, the flash protocol), `NandUpdateDxe` (the `nandupdate` shell command) |
 | `Silicon/MediaTek/MT7988/MT7988.fdf` | composition of the FVs: DXE FV, compact FV, apriori |
 | `Silicon/MediaTek/MediaTek.dsc.inc` | the shared part of the DSC: libraries, PCDs, core modules (MdeModulePkg) |
 | `Silicon/MediaTek/Library/` | `PlatformBootManagerLib` (keys, banner, boot order), `PlatformHookLib` |

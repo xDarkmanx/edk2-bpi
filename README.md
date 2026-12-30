@@ -44,11 +44,14 @@ Written, the board has not confirmed it yet:
   or eMMC, SFP+ or 2.5GbE second port, the Wi-Fi module BPI-R4-NIC-BE14) is chosen in Setup —
   Device Manager → "Board Options" — and merged as overlays; the form is in the Device Manager
   (**verified 2026-12-29**), the vanilla kernel has not been started with this DTB yet;
-- the variable store of the firmware reachable from the OS runtime.
+- the variable store of the firmware reachable from the OS runtime;
+- booting from the SPI NAND (2026-12-30): the SD image carries the BL2 for the NAND as well, and the
+  `nandupdate` command of the UEFI Shell writes it and the FIP from the card into the NAND — from then on
+  the board boots from the NAND, the DIP switches stay at 1/1 (the SD card is the fallback while the NAND
+  holds no valid BL2). Written and checked statically, not run on the board yet.
 
 Not yet:
 
-- booting from the SPI NAND (only the UEFI variables live there so far; the firmware is loaded from SD);
 - powering off (`reset -s`): BL31 answers "unsupported" and panics — a real power-off goes through the PMIC;
 - eMMC: the "Board Options" choice describes it to the OS; the firmware itself does not boot from eMMC;
 - variables surviving the vendor image: its UBI partition covers the whole SPI NAND after 2 MiB, so once the
@@ -97,14 +100,15 @@ The full list of targets and parameters — `make help`. Results:
 
 | File | What it is |
 |---|---|
-| `output/images/bpi-r4-sdmmc-<ram>-uefi-<date>.img` | ready firmware SD image, 24 MiB (GPT + BL2 + FIP) |
+| `output/images/bpi-r4-sdmmc-<ram>-uefi-<date>.img` | ready firmware SD image, 25 MiB (GPT + BL2 + FIP + the BL2 for the SPI NAND) |
 | `output/atf/bl2-sdmmc-<ram>-uefi.img` | BL2 — goes to the `bl2` partition |
+| `output/atf/bl2-snand-<ram>-uefi.img` | BL2 for the SPI NAND — goes to the `bl2-snand` partition, from there into the NAND by `nandupdate` |
 | `output/atf/fip-sdmmc-<ram>-uefi.bin` | FIP: BL31 + BL33 (EDK2) — goes to the `fip` partition |
 | `output/edk2/BL33_AP_UEFI.Fv` | EDK2 as BL33 (what goes into the FIP) |
 | `output/edk2/build-DEBUG.log` | full EDK2 build log |
 
 `<ram>` is `8g` or `4g`, the DDR4 size the image is built for. Parameters: `RAM=4g|8g` (default 8g, see below), `EDK2_BUILD=DEBUG|RELEASE` (DEBUG — verbose UART log),
-`IMAGE_MB=24`, `COMPRESS=1` (xz-compress BL31/BL33 inside the FIP, or the ready image for
+`IMAGE_MB=25`, `COMPRESS=1` (xz-compress BL31/BL33 inside the FIP, or the ready image for
 `create-sd-image`). Building without an SD image: `make edk2-build` and `make atf-build`.
 
 ### Boards with 4 GiB and with 8 GiB
@@ -139,11 +143,18 @@ patches, changing versions. Russian versions of the documents: `*_ru.md` next to
 | 2 | `u-boot-env` | 8192 … 9215 | reserved (unused) |
 | 3 | `factory` | 9216 … 13311 | reserved (unused) |
 | 4 | `fip` | 13312 … 46079 | FIP, 16 MiB (stock BL2 limits BL33 to 2 MiB — lifted by a patch) |
-|  | free | 47104 … | for the OS: the installer creates the ESP (`EFI/BOOT/BOOTAA64.EFI`, `dtb/`) and the system partitions here |
+| 5 | `bl2-snand` | 47104 … 49151 | BL2 for the SPI NAND: `nandupdate` takes it into the NAND, from then on the board boots from there |
+|  | free | 49152 … | for the OS: the installer creates the ESP (`EFI/BOOT/BOOTAA64.EFI`, `dtb/`) and the system partitions here |
 
-The image is 24 MiB. Written onto a bigger card, the backup GPT stays at the 24 MiB mark;
+The image is 25 MiB. Written onto a bigger card, the backup GPT stays at the 25 MiB mark;
 `sudo sgdisk -e /dev/sdX` moves it to the real end of the card (the Debian installer does
 this on its own).
+
+The image is the installer for the SPI NAND too: boot from the card, `F1` for the UEFI Shell,
+`nandupdate` — it writes the FIP and the BL2 of `bl2-snand` into the NAND (the FIP first, every page
+read back, the UEFI variables untouched), and the board boots from the NAND from the next reset on, at
+the DIP position 1/1. The SD card stays the fallback: the BootROM falls back to it while the NAND holds
+no valid BL2 (`nandupdate -e` makes it so). Details: `docs/installation.md`.
 
 ## Project layout
 
@@ -157,7 +168,7 @@ tools/            preflight.py — static check of the platform without a build;
                   sync-dts.py — the device tree sources of the kernel into the platform (make dts-sync)
 sources/
   edk2-platforms/  our EDK2 platform (tracked in git):
-    Silicon/MediaTek/MT7988/    drivers (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe), SoC libraries
+    Silicon/MediaTek/MT7988/    drivers (MsdcDxe, Mt7988UsbDxe, FdtPlatformDxe, SnfiNandDxe, NandUpdateDxe), SoC libraries
     Silicon/MediaTek/           shared libraries (PlatformBootManagerLib, PlatformHookLib), FDF rules
     Platform/BananaPi/BPI-R4/   board DSC/FDF, the forms of the board (ID EEPROM, Board Options),
                                 DeviceTree/ (dtsi of the vanilla kernel, the board DTS, the overlays)

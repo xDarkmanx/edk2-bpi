@@ -16,7 +16,7 @@ sources/edk2-platforms       наша платформа (в git проекта;
 patches/<comp>/series        список патчей, применяются patch -p1 из корня дерева
 scripts/build-atf.sh         TF-A: make PLAT=mt7988 BOOT_DEVICE=sdmmc DRAM_USE_DDR4=1 ... → BL2 + FIP
 scripts/build-edk2.sh        EDK2: BaseTools + build -p Platform/BananaPi/BPI-R4/BPI_R4.dsc → BL33_AP_UEFI.Fv
-scripts/create-sd-image.sh   GPT-образ с bl2/fip (разделы под ОС делает установщик)
+scripts/create-sd-image.sh   GPT-образ с bl2/bl2-snand/fip (разделы под ОС делает установщик)
 ```
 
 Дерево ядра называется `edk2-core`, а не `edk2`: EDK2 сверяет пути с WORKSPACE по строковому префиксу,
@@ -117,7 +117,7 @@ ramoops/TZRAM там свободно ~18 МиБ), буфер распаковк
 |---|---|
 | `Silicon/MediaTek/MT7988/MT7988.dec` | PCD SoC: адреса блоков, частоты, `PcdDeviceTreeName` |
 | `Silicon/MediaTek/MT7988/Library/` | `PlatformLib` (PrePi: память, UART, MMU), `MemoryInitPeiLib`, `ResetSystemLib` (PSCI), `Mt7988I2cLib`, `Mt7988GpioLib`, `TlvEepromLib` |
-| `Silicon/MediaTek/MT7988/Drivers/` | `MsdcDxe` (SD), `Mt7988UsbDxe` (xHCI), `FdtPlatformDxe` (DTB и оверлеи) |
+| `Silicon/MediaTek/MT7988/Drivers/` | `MsdcDxe` (SD), `Mt7988UsbDxe` (xHCI), `FdtPlatformDxe` (DTB и оверлеи), `SnfiNandDxe` (переменные UEFI в SPI NAND, протокол флэша), `NandUpdateDxe` (команда Shell `nandupdate`) |
 | `Silicon/MediaTek/MT7988/MT7988.fdf` | состав FV: DXE FV, компактный FV, apriori |
 | `Silicon/MediaTek/MediaTek.dsc.inc` | общая часть DSC: библиотеки, PCD, модули ядра (MdeModulePkg) |
 | `Silicon/MediaTek/Library/` | `PlatformBootManagerLib` (клавиши, баннер, порядок загрузки), `PlatformHookLib` |
