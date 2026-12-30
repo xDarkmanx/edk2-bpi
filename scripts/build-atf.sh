@@ -73,11 +73,17 @@ local_extra=""
 # the SD card and in the FIP of the SPI NAND.
 BUILD_STRING="bpi-r4-uefi-${RAM}-$(cd "${ATF_SRC_DIR}" && git rev-parse --short HEAD)"
 
+# BL31 carries the time of its compilation ("Built : ...", __TIME__/__DATE__
+# of TF-A by default). One value for the whole run: otherwise the FIPs of the
+# two builds differ in that one string alone.
+BUILD_MESSAGE_TIMESTAMP="\"$(LC_ALL=C date -u +'%H:%M:%S, %b %d %Y')\""
+
 log_info "Building TF-A (BL2 + BL31 + FIP)..."
 log_info "  Platform:   mt7988"
 log_info "  Memory:     DDR4 ${RAM} (DDR4_4BG_MODE=${DDR4_4BG_MODE})"
 log_info "  FIP xz:     ${COMPRESS}"
 log_info "  String:     ${BUILD_STRING}"
+log_info "  Built:      ${BUILD_MESSAGE_TIMESTAMP}"
 
 # build_one <boot device> <directory for bl2.img and fip.bin> [make variables]:
 # one full build of TF-A for one boot device of BL2.
@@ -105,6 +111,7 @@ build_one() {
         USE_MKIMAGE=1 \
         MKIMAGE=/usr/bin/mkimage \
         BUILD_STRING="${BUILD_STRING}" \
+        BUILD_MESSAGE_TIMESTAMP="${BUILD_MESSAGE_TIMESTAMP}" \
         all fip
 
     rm -f uefi-bl33.Fv
