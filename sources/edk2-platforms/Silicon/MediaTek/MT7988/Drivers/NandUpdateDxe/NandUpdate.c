@@ -22,6 +22,7 @@
 #include "NandUpdate.h"
 
 #define GPT_SIGNATURE            SIGNATURE_64 ('E', 'F', 'I', ' ', 'P', 'A', 'R', 'T')
+#define GPT_HEADER_ON_DISK_SIZE  92
 #define FIP_SIGNATURE            0xAA640001
 #define GFH_FILE_INFO            0x014D4D4D
 #define GFH_FLASH_TYPE_NAND      2
@@ -190,7 +191,7 @@ GptLookup (
   }
 
   Header = Page;
-  if ((Header->Signature != GPT_SIGNATURE) || (Header->HeaderSize < sizeof (GPT_HEADER)) ||
+  if ((Header->Signature != GPT_SIGNATURE) || (Header->HeaderSize < GPT_HEADER_ON_DISK_SIZE) ||
       (Header->HeaderSize > BlockSize))
   {
     if (mVerbose) {
