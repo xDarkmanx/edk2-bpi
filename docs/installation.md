@@ -104,14 +104,24 @@ BL2 and FIP live in their own partitions and can be rewritten on a working card
 ```bash
 sudo dd if=output/atf/bl2-sdmmc-8g-uefi.img  of=/dev/sdX bs=512 seek=34 conv=notrunc,fsync
 sudo dd if=output/atf/fip-sdmmc-8g-uefi.bin   of=/dev/sdX bs=512 seek=13312 conv=notrunc,fsync
+sync
+```
+
+A card with the layout of this image (since 2026-12-30) carries the BL2 for the SPI NAND as
+well, the one `nandupdate` installs into the NAND — rewrite it too:
+
+```bash
 sudo dd if=output/atf/bl2-snand-8g-uefi.img   of=/dev/sdX bs=512 seek=47104 conv=notrunc,fsync
 sync
 ```
 
 Check the sizes before writing: BL2 ≤ 4,176,896 bytes (the `bl2` partition), FIP ≤ 16 MiB,
-the BL2 for the SPI NAND ≤ 1 MiB (the build stops by itself when it does not fit). A card
-written before 2026-12-30 has the OS partitions from sector 47104 and no `bl2-snand`: there is
-no room for it there, so take the images from a USB stick instead (section 6).
+the BL2 for the SPI NAND ≤ 1 MiB (the build stops by itself when it does not fit).
+
+**A card written before 2026-12-30 has the OS partitions from sector 47104 and no `bl2-snand`
+partition: write nothing at sector 47104 there — that is the start of the ESP.** For such a
+card the images for `nandupdate` come from a USB stick (section 6), or the card is written
+anew with the image.
 
 ## 6. Put the firmware into the SPI NAND
 

@@ -78,7 +78,8 @@ typedef struct {
 
 typedef struct {
   EFI_HANDLE             Handle;
-  EFI_BLOCK_IO_PROTOCOL  *BlockIo;
+  EFI_BLOCK_IO_PROTOCOL  *Bl2BlockIo;
+  EFI_BLOCK_IO_PROTOCOL  *FipBlockIo;
   UINT64                 DiskBytes;
   UINT64                 Bl2Lba;
   UINT64                 Bl2Bytes;
@@ -112,6 +113,7 @@ STATIC CONST UINT8  mBl33Uuid[16] = {
 
 STATIC SOURCE_DISK  mDisks[MAX_SOURCE_DISKS];
 STATIC UINTN        mDiskCount;
+STATIC BOOLEAN      mVerbose;
 
 STATIC
 UINT32
@@ -171,14 +173,18 @@ GptLookup (
   UINTN       ReadBytes;
   UINTN       Index;
 
-  BlockSize = Disk->BlockIo->Media->BlockSize;
+  BlockSize = Disk->Bl2BlockIo->Media->BlockSize;
   Page      = AllocateZeroPool (BlockSize);
   if (Page == NULL) {
     return EFI_OUT_OF_RESOURCES;
   }
 
-  Status = DiskRead (Disk->BlockIo, 1, Page, BlockSize);
+  Status = DiskRead (Disk->Bl2BlockIo, 1, Page, BlockSize);
   if (EFI_ERROR (Status)) {
+    if (mVerbose) {
+      Print (L"  sector 1 cannot be read (%r)\r\n", Status);
+    }
+
     FreePool (Page);
     return Status;
   }
@@ -187,6 +193,10 @@ GptLookup (
   if ((Header->Signature != GPT_SIGNATURE) || (Header->HeaderSize < sizeof (GPT_HEADER)) ||
       (Header->HeaderSize > BlockSize))
   {
+    if (mVerbose) {
+      Print (L"  no GPT (signature 0x%lx, header size %d)\r\n", Header->Signature, Header->HeaderSize);
+    }
+
     FreePool (Page);
     return EFI_NOT_FOUND;
   }
@@ -195,6 +205,10 @@ GptLookup (
   if ((Header->SizeOfPartitionEntries < sizeof (GPT_ENTRY)) || (EntryBytes == 0) ||
       (EntryBytes > GPT_ENTRIES_MAX_BYTES))
   {
+    if (mVerbose) {
+      Print (L"  GPT with %d entries of %d bytes: not supported\r\n", Header->NumberOfPartitionEntries, Header->SizeOfPartitionEntries);
+    }
+
     FreePool (Page);
     return EFI_NOT_FOUND;
   }
@@ -206,8 +220,12 @@ GptLookup (
     return EFI_OUT_OF_RESOURCES;
   }
 
-  Status = DiskRead (Disk->BlockIo, Header->PartitionEntryLBA, Entries, ReadBytes);
+  Status = DiskRead (Disk->Bl2BlockIo, Header->PartitionEntryLBA, Entries, ReadBytes);
   if (EFI_ERROR (Status)) {
+    if (mVerbose) {
+      Print (L"  the partition table cannot be read (%r)\r\n", Status);
+    }
+
     FreePool (Entries);
     FreePool (Page);
     return Status;
@@ -217,6 +235,10 @@ GptLookup (
     Entry = (GPT_ENTRY *)((UINT8 *)Entries + Index * Header->SizeOfPartitionEntries);
     if (IsZeroGuid (&Entry->PartitionTypeGuid)) {
       continue;
+    }
+
+    if (mVerbose) {
+      Print (L"  %s: sectors %d..%d\r\n", Entry->PartitionName, (UINTN)Entry->StartingLBA, (UINTN)Entry->EndingLBA);
     }
 
     if (StrnCmp (Entry->PartitionName, L"bl2-snand", 36) == 0) {
@@ -234,56 +256,6 @@ GptLookup (
   return EFI_SUCCESS;
 }
 
-STATIC
-EFI_STATUS
-FindDisks (
-  VOID
-  )
-{
-  EFI_BLOCK_IO_PROTOCOL  *BlockIo;
-  EFI_HANDLE             *Handles;
-  EFI_STATUS             Status;
-  EFI_STATUS             DiskStatus;
-  UINTN                  Count;
-  UINTN                  Index;
-
-  mDiskCount = 0;
-  Handles    = NULL;
-
-  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles);
-  if (EFI_ERROR (Status)) {
-    return Status;
-  }
-
-  for (Index = 0; (Index < Count) && (mDiskCount < MAX_SOURCE_DISKS); Index++) {
-    Status = gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid, (VOID **)&BlockIo);
-    if (EFI_ERROR (Status)) {
-      continue;
-    }
-
-    if (BlockIo->Media->LogicalPartition || !BlockIo->Media->MediaPresent ||
-        (BlockIo->Media->BlockSize == 0) || (BlockIo->Media->LastBlock == 0))
-    {
-      continue;
-    }
-
-    ZeroMem (&mDisks[mDiskCount], sizeof (mDisks[mDiskCount]));
-    mDisks[mDiskCount].Handle    = Handles[Index];
-    mDisks[mDiskCount].BlockIo   = BlockIo;
-    mDisks[mDiskCount].DiskBytes = (UINT64)(BlockIo->Media->LastBlock + 1) * BlockIo->Media->BlockSize;
-
-    DiskStatus = GptLookup (&mDisks[mDiskCount]);
-    if (EFI_ERROR (DiskStatus) || (mDisks[mDiskCount].Bl2Bytes == 0) || (mDisks[mDiskCount].FipBytes == 0)) {
-      continue;
-    }
-
-    mDiskCount++;
-  }
-
-  FreePool (Handles);
-
-  return EFI_SUCCESS;
-}
 
 STATIC
 EFI_STATUS
@@ -395,14 +367,172 @@ FipCheck (
 
 STATIC
 EFI_STATUS
+FindDisks (
+  IN BOOLEAN  Verbose
+  )
+{
+  EFI_BLOCK_IO_PROTOCOL  *BlockIo;
+  EFI_BLOCK_IO_PROTOCOL  *Bl2BlockIo;
+  EFI_BLOCK_IO_PROTOCOL  *FipBlockIo;
+  EFI_HANDLE             *Handles;
+  VOID                   *Head;
+  EFI_STATUS             Status;
+  EFI_STATUS             ProbeStatus;
+  UINTN                  Count;
+  UINTN                  Index;
+  UINTN                  BlockSize;
+  UINTN                  HeadBytes;
+  UINTN                  ImageBytes;
+  UINTN                  Bl2Count;
+  UINTN                  FipCount;
+  UINT64                 Bl2Bytes;
+  UINT64                 FipBytes;
+  UINT64                 Bytes;
+  BOOLEAN                IsBl2;
+  BOOLEAN                IsFip;
+
+  mDiskCount = 0;
+  Handles    = NULL;
+  mVerbose   = Verbose;
+
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  for (Index = 0; (Index < Count) && (mDiskCount < MAX_SOURCE_DISKS); Index++) {
+    Status = gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid, (VOID **)&BlockIo);
+    if (EFI_ERROR (Status)) {
+      continue;
+    }
+
+    BlockSize = BlockIo->Media->BlockSize;
+    if (BlockIo->Media->LogicalPartition || (BlockSize == 0) || (BlockIo->Media->LastBlock == 0)) {
+      continue;
+    }
+
+    Bytes = (UINT64)(BlockIo->Media->LastBlock + 1) * BlockSize;
+    if (Verbose) {
+      Print (L"BlockIo %p: disk, %d MiB, block %d\r\n", Handles[Index], (UINTN)(Bytes >> 20), BlockSize);
+    }
+
+    if (!BlockIo->Media->MediaPresent) {
+      if (Verbose) {
+        Print (L"  no media\r\n");
+      }
+
+      continue;
+    }
+
+    ZeroMem (&mDisks[mDiskCount], sizeof (mDisks[mDiskCount]));
+    mDisks[mDiskCount].Handle     = Handles[Index];
+    mDisks[mDiskCount].Bl2BlockIo = BlockIo;
+    mDisks[mDiskCount].FipBlockIo = BlockIo;
+    mDisks[mDiskCount].DiskBytes  = Bytes;
+
+    ProbeStatus = GptLookup (&mDisks[mDiskCount]);
+    if (EFI_ERROR (ProbeStatus) || (mDisks[mDiskCount].Bl2Bytes == 0) || (mDisks[mDiskCount].FipBytes == 0)) {
+      continue;
+    }
+
+    mDiskCount++;
+  }
+
+  if (mDiskCount > 0) {
+    FreePool (Handles);
+    return EFI_SUCCESS;
+  }
+
+  Bl2BlockIo = NULL;
+  FipBlockIo = NULL;
+  Bl2Count   = 0;
+  FipCount   = 0;
+  Bl2Bytes   = 0;
+  FipBytes   = 0;
+
+  for (Index = 0; Index < Count; Index++) {
+    Status = gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid, (VOID **)&BlockIo);
+    if (EFI_ERROR (Status)) {
+      continue;
+    }
+
+    BlockSize = BlockIo->Media->BlockSize;
+    if (!BlockIo->Media->LogicalPartition || !BlockIo->Media->MediaPresent || (BlockSize == 0) ||
+        (BlockIo->Media->LastBlock == 0))
+    {
+      continue;
+    }
+
+    Bytes     = (UINT64)(BlockIo->Media->LastBlock + 1) * BlockSize;
+    HeadBytes = MIN ((UINTN)Bytes, HEAD_BYTES);
+    HeadBytes -= HeadBytes % BlockSize;
+    if (HeadBytes == 0) {
+      continue;
+    }
+
+    Head = AllocatePool (HeadBytes);
+    if (Head == NULL) {
+      continue;
+    }
+
+    Status = DiskRead (BlockIo, 0, Head, HeadBytes);
+    IsBl2  = FALSE;
+    IsFip  = FALSE;
+    if (!EFI_ERROR (Status)) {
+      IsBl2 = !EFI_ERROR (Bl2Check (Head, HeadBytes, &ImageBytes)) && (ImageBytes != 0);
+      IsFip = !EFI_ERROR (FipCheck (Head, HeadBytes, &ImageBytes)) && (ImageBytes != 0);
+    }
+
+    FreePool (Head);
+
+    if (Verbose) {
+      Print (
+        L"BlockIo %p: partition, %d MiB: %r, %a\r\n",
+        Handles[Index],
+        (UINTN)(Bytes >> 20),
+        Status,
+        IsBl2 ? "BL2 for the SPI NAND" : (IsFip ? "FIP" : "neither")
+        );
+    }
+
+    if (IsBl2) {
+      Bl2Count++;
+      Bl2BlockIo = BlockIo;
+      Bl2Bytes   = Bytes;
+    }
+
+    if (IsFip) {
+      FipCount++;
+      FipBlockIo = BlockIo;
+      FipBytes   = Bytes;
+    }
+  }
+
+  FreePool (Handles);
+
+  if ((Bl2Count == 1) && (FipCount == 1)) {
+    ZeroMem (&mDisks[0], sizeof (mDisks[0]));
+    mDisks[0].Bl2BlockIo = Bl2BlockIo;
+    mDisks[0].FipBlockIo = FipBlockIo;
+    mDisks[0].Bl2Bytes   = Bl2Bytes;
+    mDisks[0].FipBytes   = FipBytes;
+    mDiskCount = 1;
+    Print (L"nandupdate: the GPT of the disk was not usable, the partitions were found by their content\r\n");
+  }
+
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
 LoadFromDisk (
-  IN  SOURCE_DISK   *Disk,
-  IN  UINT64        Lba,
-  IN  UINT64        PartitionBytes,
-  IN  UINTN         LimitBytes,
-  IN  IMAGE_CHECK   Check,
-  OUT VOID          **Image,
-  OUT UINTN         *ImageBytes
+  IN  EFI_BLOCK_IO_PROTOCOL  *BlockIo,
+  IN  UINT64                 Lba,
+  IN  UINT64                 PartitionBytes,
+  IN  UINTN                  LimitBytes,
+  IN  IMAGE_CHECK            Check,
+  OUT VOID                   **Image,
+  OUT UINTN                  *ImageBytes
   )
 {
   EFI_STATUS  Status;
@@ -412,7 +542,7 @@ LoadFromDisk (
   VOID        *Head;
   VOID        *Buffer;
 
-  BlockSize = Disk->BlockIo->Media->BlockSize;
+  BlockSize = BlockIo->Media->BlockSize;
   HeadBytes = MIN ((UINTN)PartitionBytes, HEAD_BYTES);
   HeadBytes -= HeadBytes % BlockSize;
   if (HeadBytes == 0) {
@@ -424,7 +554,7 @@ LoadFromDisk (
     return EFI_OUT_OF_RESOURCES;
   }
 
-  Status = DiskRead (Disk->BlockIo, Lba, Head, HeadBytes);
+  Status = DiskRead (BlockIo, Lba, Head, HeadBytes);
   if (EFI_ERROR (Status)) {
     FreePool (Head);
     return Status;
@@ -448,7 +578,7 @@ LoadFromDisk (
     return EFI_OUT_OF_RESOURCES;
   }
 
-  Status = DiskRead (Disk->BlockIo, Lba, Buffer, ReadBytes);
+  Status = DiskRead (BlockIo, Lba, Buffer, ReadBytes);
   FreePool (Head);
   if (EFI_ERROR (Status)) {
     FreePool (Buffer);
@@ -774,12 +904,13 @@ PrintUsage (
   VOID
   )
 {
-  Print (L"nandupdate [-d <n>] [-t] [-y] [-e] [-b <bl2>] [-f <fip>]\r\n");
+  Print (L"nandupdate [-d <n>] [-t] [-y] [-e] [-v] [-b <bl2>] [-f <fip>]\r\n");
   Print (L"  Writes the firmware into the SPI NAND: the FIP at 0x%lx first, then BL2 in the\r\n", (UINT64)NAND_FIP_BASE);
   Print (L"  first blocks. The UEFI variables are kept.\r\n");
   Print (L"  -d <n>     use disk n of the list\r\n");
   Print (L"  -t         check only: show what would be written, write nothing\r\n");
   Print (L"  -y         do not ask\r\n");
+  Print (L"  -v         show every disk and partition the command looks at\r\n");
   Print (L"  -e         erase the first block of the SPI NAND: the BootROM then boots\r\n");
   Print (L"             from the SD card again\r\n");
   Print (L"  -b <bl2>   BL2 for the SPI NAND from a file instead of the bl2-snand partition\r\n");
@@ -811,6 +942,7 @@ RunNandUpdate (
   BOOLEAN                     TestOnly;
   BOOLEAN                     AssumeYes;
   BOOLEAN                     EraseBl2;
+  BOOLEAN                     Verbose;
 
   Bl2        = NULL;
   Fip        = NULL;
@@ -823,6 +955,7 @@ RunNandUpdate (
   TestOnly   = FALSE;
   AssumeYes  = FALSE;
   EraseBl2   = FALSE;
+  Verbose    = FALSE;
   ZeroMem (&Nand, sizeof (Nand));
 
   for (Index = 1; Index < ShellParameters->Argc; Index++) {
@@ -833,6 +966,8 @@ RunNandUpdate (
       AssumeYes = TRUE;
     } else if (StrCmp (Arg, L"-e") == 0) {
       EraseBl2 = TRUE;
+    } else if (StrCmp (Arg, L"-v") == 0) {
+      Verbose = TRUE;
     } else if ((StrCmp (Arg, L"-h") == 0) || (StrCmp (Arg, L"--help") == 0) || (StrCmp (Arg, L"-?") == 0)) {
       PrintUsage ();
       return EFI_SUCCESS;
@@ -923,13 +1058,17 @@ RunNandUpdate (
       goto Free;
     }
   } else {
-    Status = FindDisks ();
+    Status = FindDisks (Verbose);
     if (EFI_ERROR (Status)) {
       Print (L"nandupdate: cannot look for the firmware on the disks (%r)\r\n", Status);
       return Status;
     }
 
     if (mDiskCount == 0) {
+      if (!Verbose) {
+        FindDisks (TRUE);
+      }
+
       Print (L"nandupdate: no disk with the partitions bl2-snand and fip found.\r\n");
       Print (L"nandupdate: boot from the SD card with the firmware image, or put that card into the USB reader\r\n");
       return EFI_NOT_FOUND;
@@ -949,13 +1088,33 @@ RunNandUpdate (
     }
 
     Disk = &mDisks[Selected - 1];
-    Status = LoadFromDisk (Disk, Disk->Bl2Lba, Disk->Bl2Bytes, NAND_BL2_LIMIT, Bl2Check, &Bl2, &Bl2Bytes);
+    if (Disk->DiskBytes != 0) {
+      Print (L"Source: disk %d, %d MiB\r\n", Selected, (UINTN)(Disk->DiskBytes >> 20));
+    }
+
+    Status = LoadFromDisk (
+               Disk->Bl2BlockIo,
+               Disk->Bl2Lba,
+               Disk->Bl2Bytes,
+               NAND_BL2_LIMIT,
+               Bl2Check,
+               &Bl2,
+               &Bl2Bytes
+               );
     if (EFI_ERROR (Status)) {
       Print (L"nandupdate: the partition bl2-snand of disk %d holds no BL2 for the SPI NAND (%r)\r\n", Selected, Status);
       return Status;
     }
 
-    Status = LoadFromDisk (Disk, Disk->FipLba, Disk->FipBytes, NAND_FIP_SIZE, FipCheck, &Fip, &FipBytes);
+    Status = LoadFromDisk (
+               Disk->FipBlockIo,
+               Disk->FipLba,
+               Disk->FipBytes,
+               NAND_FIP_SIZE,
+               FipCheck,
+               &Fip,
+               &FipBytes
+               );
     if (EFI_ERROR (Status)) {
       Print (L"nandupdate: the partition fip of disk %d holds no usable FIP (%r)\r\n", Selected, Status);
       goto Free;
