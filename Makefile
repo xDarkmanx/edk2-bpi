@@ -30,16 +30,16 @@ IMAGE_TAG  := latest
 # Build parameters (see scripts/*.sh). Comments go on their own lines: make
 # keeps the spaces before "#" as part of the value.
 # RAM         - DDR4 size of the board: 4g | 8g
-# BOOT        - boot device of BL2: sdmmc (verified) | spim-nand | emmc | nor
+# BOOT        - boot device of BL2: sdmmc (verified) | snand | spim-nand | emmc | nor
 # COMPRESS    - 1 = xz-compress BL31/BL33 inside the FIP
 # EDK2_BUILD  - DEBUG (log on UART) | RELEASE
-# IMAGE_MB    - SD image size, MiB (24; the image carries the firmware only,
+# IMAGE_MB    - SD image size, MiB (25; the image carries the firmware only,
 #               the OS partitions are created on the card afterwards)
 RAM        ?= 8g
 BOOT       ?= sdmmc
 COMPRESS   ?= 0
 EDK2_BUILD ?= DEBUG
-IMAGE_MB   ?= 24
+IMAGE_MB   ?= 25
 
 # Infrastructure (infra/): the apt repository stack and the files of HTTP Boot.
 # INFRA_PULL - 1 = pull the newer base images before the build
@@ -72,7 +72,7 @@ help:
 	@printf '%b\n' "$(BLUE)--- Build (in the container) ---$(NC)"
 	@printf '%b\n' "  $(YELLOW)make uefi-image$(NC)              - everything: EDK2 -> BL2 + FIP -> SD image (output/images/)"
 	@printf '%b\n' "  $(YELLOW)make edk2-build$(NC)              - EDK2 -> output/edk2/BL33_AP_UEFI.Fv (EDK2_BUILD=RELEASE for no debug)"
-	@printf '%b\n' "  $(YELLOW)make atf-build$(NC)               - BL2 + FIP -> output/atf/ (BOOT= RAM= COMPRESS=1)"
+	@printf '%b\n' "  $(YELLOW)make atf-build$(NC)               - BL2 + FIP + the BL2 for the SPI NAND -> output/atf/ (BOOT= RAM= COMPRESS=1)"
 	@printf '%b\n' "  $(YELLOW)make create-sd-image$(NC)         - SD image from ready bl2/fip (RAM= IMAGE_MB= COMPRESS=1)"
 	@echo ""
 	@printf '%b\n' "$(BLUE)--- Patches (patches/<component>/series) ---$(NC)"
