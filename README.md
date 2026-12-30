@@ -31,8 +31,11 @@ Verified on the board (BPI-R4 with 8 GiB DDR4):
 - Setup: the Device Manager with the forms of the board, the Front Page with the banner of the board data,
   UEFI Shell, Boot Manager; SMBIOS from the EEPROM and the RAM;
 - non-volatile UEFI variables in the SPI NAND: BootOrder, Boot#### and the options set from
-  the OS loader survive a reboot and a power cycle (the firmware itself is still loaded from SD);
+  the OS loader survive a reboot and a power cycle;
 - the GRUB of the Debian installer started from the SD card and from USB;
+- booting from the SPI NAND (2026-12-30): `nandupdate` in the UEFI Shell takes the BL2 for the NAND and
+  the FIP from the SD card into the NAND, and the board boots from the NAND at DIP 1/1 with the card
+  removed (cold boot); the SD card stays the fallback while the NAND holds no valid BL2;
 - the device tree (DTB) for the OS handed over through the EBBR configuration table — verified
   2026-12-17 with the DTB of the board kernel; a DTB and overlays of the user's own are taken
   from the file system the OS loader is started from.
@@ -45,10 +48,8 @@ Written, the board has not confirmed it yet:
   Device Manager → "Board Options" — and merged as overlays; the form is in the Device Manager
   (**verified 2026-12-29**), the vanilla kernel has not been started with this DTB yet;
 - the variable store of the firmware reachable from the OS runtime;
-- booting from the SPI NAND (2026-12-30): the SD image carries the BL2 for the NAND as well, and the
-  `nandupdate` command of the UEFI Shell writes it and the FIP from the card into the NAND — from then on
-  the board boots from the NAND, the DIP switches stay at 1/1 (the SD card is the fallback while the NAND
-  holds no valid BL2). Written and checked statically, not run on the board yet.
+- the update of the SPI NAND from the firmware running from it (through the USB card reader) and the
+  SD slot under that firmware: BL2 built for the NAND does not set the MSDC pads up.
 
 Not yet:
 

@@ -128,14 +128,17 @@ configuration tables), `dh -p SimpleFileSystem`, `map -r`.
 - UEFI variables: `setvar Test -guid 2F8C4E6A-7B1D-4C93-A5E2-8D0B3F6C1A97 -nv -bs =0x42`, `reset`, then
   `dmpstore -guid 2F8C4E6A-7B1D-4C93-A5E2-8D0B3F6C1A97 Test` shows the value again (the log has
   `SnfiNand: image written to copy ...` and `SnfiNand: image loaded from copy ...`);
+- SPI NAND: `nandupdate` from the SD card, `reset` — the board boots from the NAND at DIP 1/1 without
+  the card (verified 2026-12-30, cold boot);
 - reset/shutdown: `reset`, `reset -s`, `reboot` from the OS.
 
 ## Limitations of the current version
 
 - eMMC does not work: the MSDC0 bus on the board is switched by pins between the SD slot and eMMC,
   the SD slot is selected by default;
-- no network (PXE/HTTP Boot); the firmware is loaded from the SD card until `nandupdate` has put it into
-  the SPI NAND (written 2026-12-30, not verified on the board yet);
+- no network (PXE/HTTP Boot);
+- under the firmware from the SPI NAND the SD slot does not work yet (BL2 built for the NAND does not
+  set the MSDC pads and clocks up): the updates of the NAND go through the USB card reader;
 - the UEFI variables live in the SPI NAND at 0x980000-0xB00000. The device tree published by the firmware
   declares the areas of the firmware (`fip`, `uefi-nv`) and starts the `ubi` partition of the OS at
   0xB00000, so an OS installed through this firmware leaves them alone. The vendor image thinks otherwise:

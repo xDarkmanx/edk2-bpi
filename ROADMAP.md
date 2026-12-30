@@ -52,7 +52,9 @@ Two states are told apart below:
   carries the BL2 built for the NAND (`BOOT_DEVICE=snand`, its FIP window widened to the whole `fip`
   partition); `nandupdate` validates the images, writes the FIP at 0x580000 skipping bad blocks the way
   BL2 does, then BL2 into the first blocks, and reads every page back. `SnfiNandDxe` hands the flash
-  out through `gMt7988SnfiFlashProtocolGuid`. **Written**, not run on the board yet.
+  out through `gMt7988SnfiFlashProtocolGuid` — **verified 2026-12-30**: after `nandupdate` from the SD
+  card the board boots from the NAND at DIP 1/1 with the card removed, cold boot. Not tried yet: the
+  update from the firmware running from the NAND (through the USB reader) and the SD slot under it.
 - The variable store from the OS runtime: the registers of the controller are declared in the GCD as
   runtime memory, the pointers are converted (e51fc9a, 2026-12-22) — **written** after the installer
   kernel took a paging request in an EFI runtime service at the first erase.
@@ -132,9 +134,11 @@ Two states are told apart below:
 
 - Powering off (`reset -s`, `shutdown` from the OS) hangs the board: BL31 answers "Power-down
   unsupported" and panics. A real power-off goes through the PMIC RT5190A (I2C0, `0x64`) — not written.
-- Booting from the SPI NAND is written (`nandupdate`) but not confirmed on the board; until then the
-  firmware is loaded from the SD card. No DIP position skips the NAND: once it holds a valid BL2, the SD
-  card is the fallback only while that BL2 is invalid (`nandupdate -e`).
+- Under the firmware from the SPI NAND the SD slot does not work: BL2 built for the NAND does not set
+  the MSDC pads and clocks up, `MsdcDxe` has to do it itself. Updates go through the USB reader. No DIP
+  position skips the NAND: a valid BL2 with a broken FIP needs `nandupdate -e` from a firmware that
+  still starts. The DIP position 0/1 reads the NAND with the SPI master and wants a BL2 of another
+  format (`spim-nand`): the one written by `nandupdate` boots at 1/1 only.
 - A vendor image with its own device tree lays UBI over the whole NAND after 2 MiB: once it has run, the
   variable store is gone.
 - eMMC is not supported: MSDC0 is shared with the SD slot, a pin switch and the eMMC initialisation
@@ -155,9 +159,9 @@ Two states are told apart below:
 5. Four CPUs in Linux with the TF-A pin of 2026 (PSCI `CPU_ON`) — not checked yet.
 6. An OS booted from the NVMe SSD, once the installer can put the ESP on it.
 7. The board with 4 GiB of DDR4: the image `RAM=4g` tried on it.
-8. `nandupdate` on the board: the BootROM reading BL2 from the NAND (the first blocks, written with the
-   ECC of the controller), the FIP at 0x580000, a power cycle, and `nandupdate -e` as the way back to the
-   SD card. Then the SD slot under the firmware from the NAND (BL2 no longer sets the MSDC pads up).
+8. The SD slot under the firmware from the NAND (`MsdcDxe` sets the pads and clocks up itself — needed
+   for eMMC as well), the update of the NAND from the running firmware, a second FIP slot in BL2 as the
+   way out of a valid BL2 with a broken FIP.
 9. eMMC in `MsdcDxe`.
 10. The OUI and the range of MAC addresses of the product boards in the ID EEPROM (the board carries the
     factory record for now).
